@@ -6,13 +6,31 @@ Read historical records only when their evidence is needed.
 
 ## Current focus
 
+Complete one engineering milestone per session in the order below. Mark it `◐`
+before implementation and `☑` after its acceptance checks pass. Record actual
+results and the exact next action in the checkpoint, then stop.
+
+- ☐ [M65 — Verify the exported workbook price](milestones/m65-workbook-pricing.md).
+  Start here. The corrected export is required for the receiving-engine pilot
+  and M62 workbook tasks.
+- ☐ [M66 — Catch invalid inputs and unusable results](milestones/m66-workflow-validation.md).
+- ☐ [M67 — Measure and reduce large-review time](milestones/m67-review-performance.md).
+- ☐ [M68 — Let reviewers decide after seeing the evidence](milestones/m68-review-decisions.md).
+  Measure M67 against the current report before changing its decision workflow.
+
+Prepare the [receiving-engine pilot](milestones/tariff-acceptance.md#receiving-engine-pilot)
+alongside M65. The [actuarial study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity)
+can proceed when a pricing actuary is available.
+
+## Completed work and ongoing observations
+
 - **0.7.2 delivery ☑** — published on 2026-11-19 from reviewed commit `15c9ec1`.
   [GitHub v0.7.2](https://github.com/ThomasBury/azoic/releases/tag/v0.7.2) and
   [PyPI 0.7.2](https://pypi.org/project/azoic/0.7.2/) are verified.
-  [PR #30](https://github.com/ThomasBury/azoic/pull/30) is open for merge.
+  [PR #30](https://github.com/ThomasBury/azoic/pull/30) merged at `fc13cb4`.
 - **Pages tutorial snapshot ☑** — the Pages workflow uses the verified
   freMTPL2 archive attached to GitHub v0.7.1 after two OpenML metadata failures.
-  The tutorial and strict site build passed locally. Pages verification awaits merge.
+  The tutorial and strict site build passed locally.
 - **0.7.1 delivery ☑** — published on 2026-11-19 from reviewed commit `eeda716`.
   [GitHub v0.7.1](https://github.com/ThomasBury/azoic/releases/tag/v0.7.1) and
   [PyPI 0.7.1](https://pypi.org/project/azoic/0.7.1/) are verified.
@@ -22,11 +40,9 @@ Read historical records only when their evidence is needed.
   [PyPI 0.7.0](https://pypi.org/project/azoic/0.7.0/) are verified.
   [PR #29](https://github.com/ThomasBury/azoic/pull/29) carries the changes and
   the 0.7.1 follow-up.
-- **0.6.2 audit remediation:** deliver one milestone per session in this order.
-  - ☑ Verify portfolio and fitted-model identity.
-  - ☑ Make workbook and scorer delivery agree.
-  - ☐ Harden preflight, tuning and large reviews.
-  - ☐ Close distribution, real-data tutorial, M62 and receiving-engine evidence.
+- **0.6.2 audit remediation:** portfolio and fitted-model identity and the
+  workbook label and mapping fixes are complete. M65 addresses the later
+  finding on continuous-price arithmetic after reopening the workbook.
 - **0.6.2 delivery ☑** — published on 2026-11-12 from reviewed commit `d459cd4`.
   [GitHub v0.6.2](https://github.com/ThomasBury/azoic/releases/tag/v0.6.2) and
   [PyPI 0.6.2](https://pypi.org/project/azoic/0.6.2/) are public and verified.
@@ -62,10 +78,11 @@ Read historical records only when their evidence is needed.
 
 | Obligation | Status and next action |
 | --- | --- |
-| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer; run the chain below, repair blockers and repeat failed tasks. |
+| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below with the M65 export, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
-| M47/M48 actuarial review | Obtain professional review and predictive comparisons of portfolio selection/target sensitivity; retain unresolved source-definition questions and missing-cost assumptions. Accounting checks alone cannot resolve them. |
-| External engine/deployment | Real receiving-engine agreement, deployment and rollback remain downstream evidence; synthetic agreement tests do not establish readiness. |
+| M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after M65. Deployment and rollback are downstream responsibilities. |
+| Installed distribution and real-data tutorial | Attribute existing checks to the versions they covered. Record installed workbook smoke and real-data render evidence for the corrected revision separately. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -172,7 +189,18 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — 0.7.2 delivery — 2026-11-19
+## Latest checkpoint — review consolidation — 2026-11-25
+
+Recorded M65–M68 and the acceptance dependencies from the reviews of `bb2d04a`.
+`just check` passed with 1,531 tests, four skips and two expected failures.
+The strict docs build, local Markdown link checks and `git diff --check` passed.
+
+The next engineering session starts M65 by adding a failing regression for a
+large continuous input in a reopened workbook. Pilot preparation needs the
+reviewers and staging access. M62 observations and the actuarial study remain
+pending.
+
+## Previous checkpoint — 0.7.2 delivery — 2026-11-19
 
 Locked offline sync, workflow lint, strict Zensical and `just check` passed
 (1,531 tests, four skips, two expected failures). Fresh Python 3.12 installs
@@ -231,7 +259,7 @@ passed build and PyPI publication. PyPI lists the wheel and source archive.
 A fresh public install passed dependency, version and CLI checks. Its package
 and license files matched the locally validated wheel byte for byte.
 
-Next action: maintainer merge of PR #29.
+PR #29 subsequently merged at `bb2d04a`.
 
 ## Previous checkpoint — 0.7.0 delivery — 2026-11-19
 
