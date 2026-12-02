@@ -158,9 +158,11 @@ def report(
         None, "--incumbent-rate", help="Technical rate column."
     ),
     selected: str | None = typer.Option(
-        None, "--selected", help="Selected file-stem/model or incumbent."
+        None, "--selected", help="Selected file-stem/model or incumbent. Requires --rationale."
     ),
-    rationale: str | None = typer.Option(None, "--rationale", help="Human selection rationale."),
+    rationale: str | None = typer.Option(
+        None, "--rationale", help="Human selection rationale. Requires --selected."
+    ),
     limitations: list[str] | None = typer.Option(
         None, "--limitation", help="Review limits; repeatable."
     ),
@@ -170,17 +172,12 @@ def report(
 ) -> None:
     """Report frozen development candidates without fitting or recalibrating."""
     if review:
-        if any(
-            value is None for value in (out, data, incumbent, incumbent_rate, selected, rationale)
-        ):
+        if out is None or data is None or incumbent is None or incumbent_rate is None:
             raise typer.BadParameter(
-                "--review requires --out, --data, --incumbent, --incumbent-rate, "
-                "--selected and --rationale"
+                "--review requires --out, --data, --incumbent, --incumbent-rate"
             )
         if len({path.stem for path in saved_runs}) != len(saved_runs):
             raise typer.BadParameter("review run file stems must be unique")
-        assert out is not None and data is not None and incumbent is not None
-        assert incumbent_rate is not None and selected is not None and rationale is not None
         try:
             path = tariff_review(
                 {path.stem: load_run(path) for path in saved_runs},
@@ -226,8 +223,8 @@ def predict(
     if missing:
         raise typer.BadParameter(f"missing predictors: {missing}")
     rates = np.asarray(estimators[model].predict(frame[run.feature_names]), dtype=float)
-    if rates.shape != (len(frame),) or not np.isfinite(rates).all():
-        raise ValueError("saved model must predict one finite rate per row")
+    if rates.shape != (len(frame),) or not np.isfinite(rates).all() or (rates < 0).any():
+        raise ValueError(f"saved model {model!r} must predict one finite nonnegative rate per row")
     result = pd.DataFrame({"predicted_rate": rates})
     if run.config.spec.id_col is not None:
         from azoic.data import _validate_record_ids

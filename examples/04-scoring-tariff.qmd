@@ -95,6 +95,9 @@ optional distillation example. It still needs the fitted preprocessing pipeline:
 this is **not standalone reconstruction** from the Excel `mappings` sheet.
 Retain that fitted pipeline with the workbook.
 
+For a continuous predictor, the recipe reads `log_coefficient` from `factors`
+and applies `EXP(log_coefficient * value)` under scoring rule `2`. For a
+binned predictor such as driver age, it uses the factor for the assigned level.
 
 
 ```{python}

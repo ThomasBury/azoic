@@ -284,6 +284,124 @@ def test_check_experiment_rejects_invalid_data_without_mutation(invalid):
     pd.testing.assert_frame_equal(frame, original)
 
 
+@pytest.mark.parametrize("entry", ["check", "tune"])
+@pytest.mark.parametrize(
+    ("params", "tree_counts", "setting"),
+    [
+        ({"tweedie_variance_power": 2.0}, None, "tweedie_variance_power"),
+        ({"tweedie_variance_power": "1.5"}, None, "tweedie_variance_power"),
+        ({"n_estimators": 0}, None, "n_estimators"),
+        ({"n_estimators": True}, None, "n_estimators"),
+        ({}, {"type": "categorical", "choices": [10, 0]}, "n_estimators"),
+        ({}, {"type": "categorical", "choices": [10, 1.5]}, "n_estimators"),
+        ({}, {"type": "categorical", "choices": [10, "20"]}, "n_estimators"),
+        ({}, {"type": "int", "low": 0, "high": 10, "step": 2}, "n_estimators"),
+        ({}, {"type": "float", "low": 1.0, "high": 10.0}, "n_estimators"),
+    ],
+)
+def test_gbm_settings_fail_before_fit_or_study(monkeypatch, entry, params, tree_counts, setting):
+    from azoic import check_experiment
+    from azoic.models import RiskGBM
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid settings must be rejected before fits or studies")
+
+    monkeypatch.setattr(RiskGLM, "fit", unexpected)
+    monkeypatch.setattr(RiskGBM, "fit", unexpected)
+    run = check_experiment
+    if entry == "tune":
+        optuna = pytest.importorskip("optuna")
+        from azoic.tune import tune_experiment
+
+        monkeypatch.setattr(optuna, "create_study", unexpected)
+        run = tune_experiment
+    config = ExperimentConfig(
+        data_path="unused",
+        features=["driver_age"],
+        spec={"target": "claim_amount", "exposure": "exposure"},
+        models={"first": ModelSpec(), "gbm-candidate": ModelSpec(kind="gbm", params=params)},
+        tuning=(
+            {"search_space": {"gbm-candidate": {"n_estimators": tree_counts}}}
+            if tree_counts is not None
+            else None
+        ),
+    )
+    with pytest.raises(ValueError, match=rf"gbm-candidate.*{setting}"):
+        run(config, df=make_synthetic_portfolio(n=30))
+
+
+@pytest.mark.parametrize("entry", ["check", "tune"])
+@pytest.mark.parametrize("split", ["random", "temporal"])
+def test_infeasible_inner_split_fails_before_fit_or_study(monkeypatch, entry, split):
+    from azoic import check_experiment
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid splits must be rejected before fits or studies")
+
+    monkeypatch.setattr(RiskGLM, "fit", unexpected)
+    run = check_experiment
+    if entry == "tune":
+        optuna = pytest.importorskip("optuna")
+        from azoic.tune import tune_experiment
+
+        monkeypatch.setattr(optuna, "create_study", unexpected)
+        run = tune_experiment
+    # Random: one outer test row leaves two training rows, and round(2 * .2) is zero.
+    # Temporal: the outer training rows are tied, so no inner training rows remain.
+    periods = [1, 1, 2] if split == "random" else [1, 1, 1, 1, 2]
+    frame = make_synthetic_portfolio(n=len(periods)).assign(period=periods)
+    config = ExperimentConfig(
+        data_path="unused",
+        features=["driver_age"],
+        spec={"target": "claim_amount", "exposure": "exposure", "time_col": "period"},
+        models={"glm": ModelSpec()},
+        split=split,
+        tuning={} if entry == "check" else None,
+    )
+    outer_only = check_experiment(config.model_copy(update={"tuning": None}), df=frame)
+    assert outer_only["n_validation"] == 1
+    with pytest.raises(ValueError, match="inner split"):
+        run(config, df=frame)
+
+
+@pytest.mark.parametrize("entry", ["check", "tune", "fit"])
+@pytest.mark.parametrize(
+    ("column", "text"), [("duration", "1.0"), ("cost", "123.45"), ("count", "1")]
+)
+def test_portfolio_rejects_numeric_text_before_fit_or_study(monkeypatch, entry, column, text):
+    from azoic import check_experiment
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid outcomes must be rejected before fits or studies")
+
+    monkeypatch.setattr(RiskGLM, "fit", unexpected)
+    run = {"check": check_experiment, "fit": run_experiment}.get(entry)
+    if entry == "tune":
+        optuna = pytest.importorskip("optuna")
+        from azoic.tune import tune_experiment
+
+        monkeypatch.setattr(optuna, "create_study", unexpected)
+        run = tune_experiment
+    frame = pd.DataFrame(
+        {"risk": range(12), "duration": 1.0, "cost": 123.45, "count": 1},
+        index=[f"policy-{i}" for i in range(12)],
+    )
+    frame[column] = frame[column].astype(object)
+    frame.iloc[1:10, frame.columns.get_loc(column)] = text
+    original = frame.copy(deep=True)
+    config = ExperimentConfig(
+        data_path="unused",
+        features=["risk"],
+        spec={"exposure": "duration", "target": "cost", "claim_count": "count"},
+        models={"glm": ModelSpec()},
+    )
+    with pytest.raises(ValueError, match=rf"column '{column}'.*9 invalid rows") as error:
+        run(config, df=frame)
+    assert "row positions (0-based, first 5): [1, 2, 3, 4, 5]" in str(error.value)
+    assert "policy-" not in str(error.value)
+    pd.testing.assert_frame_equal(frame, original)
+
+
 def _write_portfolio(tmp_path: Path, n: int = 4000, seed: int = 42) -> Path:
     p = tmp_path / "portfolio.parquet"
     make_synthetic_portfolio(n=n, seed=seed).to_parquet(p)

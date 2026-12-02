@@ -26,6 +26,41 @@ from tests.conftest import make_synthetic_portfolio
 runner = CliRunner()
 
 
+@pytest.mark.parametrize("rate", [-0.01, 0.0])
+def test_cli_predict_preserves_csv_on_negative_rates_and_writes_zeros(tmp_path, monkeypatch, rate):
+    saved = SimpleNamespace(
+        feature_names=["risk"], config=SimpleNamespace(spec=SimpleNamespace(id_col=None))
+    )
+    estimators = {"glm": SimpleNamespace(predict=lambda X: np.array([3.0, rate]))}
+    monkeypatch.setattr("azoic.cli.load_run", lambda path: (saved, estimators))
+    data = tmp_path / "predictors.parquet"
+    pd.DataFrame({"risk": [1.0, 2.0]}).to_parquet(data)
+    quote = tmp_path / "quote.csv"
+    previous = b"predicted_rate\n49.0\n"
+    quote.write_bytes(previous)
+    result = runner.invoke(
+        app,
+        [
+            "predict",
+            "--run",
+            "candidate.pkl",
+            "--model",
+            "glm",
+            "--data",
+            str(data),
+            "--out",
+            str(quote),
+        ],
+    )
+    if rate < 0:
+        assert result.exit_code != 0
+        assert "finite nonnegative rate" in str(result.exception)
+        assert quote.read_bytes() == previous
+    else:
+        assert result.exit_code == 0, (result.output, result.exception)
+        assert pd.read_csv(quote)["predicted_rate"].tolist() == [3.0, 0.0]
+
+
 def test_cli_check_reads_only_and_never_fits(tmp_path, monkeypatch):
     import json
 
@@ -545,7 +580,7 @@ def test_cli_export_tariff_ignores_holdout_outcomes(
     tariff["base_rate"] = base
     for row in workbooks[0]["factors"].itertuples(index=False):
         if row.level == "_per_unit":
-            tariff["numeric"][row.feature] = np.log(row.multiplicative_factor)
+            tariff["numeric"][row.feature] = row.log_coefficient
         else:
             tariff["categorical"][row.feature][row.level] = row.multiplicative_factor
     workbook_rates = apply_tariff(tariff, est[:-1].transform(X))
