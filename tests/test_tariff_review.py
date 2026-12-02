@@ -210,6 +210,39 @@ def test_review_rejects_invalid_decisions(journey, tmp_path, decision, message):
     assert not list(tmp_path.iterdir())
 
 
+def test_review_factors_csv_reproduces_continuous_glm_rates(journey, tmp_path):
+    frame, incumbent, runs = journey
+    insured_cents = np.linspace(1e7, 1e8, len(frame))
+    rates = 1e5 * np.exp(3.183e-9 * insured_cents)
+    frame = frame.assign(
+        insured_cents=insured_cents, claim_count=1, claim_amount=rates * frame.exposure
+    )
+    config = runs["fitted"][0].config.model_copy(
+        update={
+            "features": ["insured_cents"],
+            "models": {
+                "glm": ModelSpec(preprocess=False, params={"family": "poisson", "link": "log"})
+            },
+        }
+    )
+    pair = run_experiment(config, df=frame, return_estimators=True)
+    report = review((frame, incumbent, {"fitted": pair}), tmp_path / "review")
+
+    factors = pd.read_csv(report.parent / "factors.csv", float_precision="round_trip")
+    base = factors.loc[factors.feature == "(base)", "multiplicative_factor"].item()
+    term = factors.loc[factors.feature == "insured_cents"].iloc[0]
+    assert term.application == "EXP(log_coefficient * value)"
+    records = pd.read_csv(report.parent / "records.csv", float_precision="round_trip")
+    candidate = records.loc[records.candidate == "fitted/glm"]
+    assert candidate.record_id.tolist() == frame.id.tolist()
+    np.testing.assert_allclose(
+        base * np.exp(term.log_coefficient * insured_cents),
+        candidate.rate,
+        rtol=1e-12,
+        atol=0,
+    )
+
+
 def test_review_period_metrics_follow_ordered_labels_and_partition_rows(journey, tmp_path):
     frame, incumbent, runs = journey
     labels = ["2025-Q3", "2025-Q1", "2025-Q2"]

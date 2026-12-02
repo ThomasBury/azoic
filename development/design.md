@@ -144,7 +144,8 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   percentage changes are undefined for every zero incumbent. Never fit/recalibrate
   while reporting. Omit selection and rationale together to generate pending
   evidence, or supply both a valid candidate/incumbent label and a nonblank
-  rationale. CSV evidence is independent of the decision. After review, the
+  rationale. CSV evidence is independent of the decision. The factor table
+  keeps the continuous log coefficients used for scoring. After review, the
   reviewer records a dated, attributable selection or rejection in `decision.md`
   with the bundle identity and table references. Preserve the generated evidence.
 - `evaluate_final` evaluates the selected frozen fit without fitting/calibration.
