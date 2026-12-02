@@ -42,8 +42,11 @@ from azoic.workflow import (
     Run,
     _assemble_run,
     _evaluate_split,
+    _inner_split_indices,
     _split_indices,
+    _validate_model_settings,
     _validate_portfolio,
+    _validate_tuning_tree_counts,
 )
 
 __all__ = ["tune_experiment", "TuneResult"]
@@ -98,11 +101,10 @@ def _suggest(
 
 
 def _objective_value(metrics: dict[str, float], calibration_penalty: float) -> float:
-    """`deviance_test + penalty * |1 - op_ratio_test|`; +inf when op is NaN
-    (pred_total == 0 -- a worthless trial, not a numerical crash)."""
+    """`deviance_test + penalty * |1 - op_ratio_test|`; +inf for unusable scores."""
     dev = float(metrics.get("deviance_test", float("inf")))
     op = float(metrics.get("op_ratio_test", float("nan")))
-    if op != op:  # NaN -- op_ratio_test when pred_total <= 0.
+    if not (isfinite(dev) and isfinite(op)):
         return float("inf")
     return dev + calibration_penalty * abs(1.0 - op)
 
@@ -167,6 +169,9 @@ def tune_experiment(
     """Run an optuna study per named model; return a ``TuneResult`` whose
     ``run`` refits every selected model on outer training data and scores outer test.
 
+    Each model needs a completed trial with finite inner loss before the final
+    refit. Unusable scores are recorded as infinite losses.
+
     ``calibration_penalty`` scales ``|1 - op_ratio_test|`` to be commensurate
     with ``deviance_test`` -- tune it to your portfolio's deviance magnitude
     (a unitless ratio penalty is invisible against a six-figure Tweedie
@@ -211,9 +216,10 @@ def tune_experiment(
         df = load_data(config.data_path, spec=config.spec)
     _validate_portfolio(config, df)
     outer_train_idx, outer_test_idx = _split_indices(config, df)
-    inner_train_rel, inner_test_rel = _split_indices(config, df.iloc[outer_train_idx])
-    inner_train_idx = outer_train_idx[inner_train_rel]
-    inner_test_idx = outer_train_idx[inner_test_rel]
+    inner_train_idx, inner_test_idx = _inner_split_indices(config, df, outer_train_idx)
+    _validate_tuning_tree_counts(config)
+    for name, spec in config.models.items():
+        _validate_model_settings(name, spec.build(config.spec))
     # ponytail: preprocessing refits per trial on the fixed inner split, upgrade by
     # pre-transforming inner train/test frames once when preprocessing dominates trial time
 
@@ -237,11 +243,16 @@ def tune_experiment(
             ),
             n_trials=n_trials,
         )
-        best_trial = study.best_trial
-        if best_trial.value is None:
-            raise RuntimeError("optuna study completed without a best trial value")
+        best_trial = None
+        best_loss = float("inf")
+        for trial in study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.COMPLETE,)):
+            loss = trial.value
+            if loss is not None and isfinite(loss) and loss < best_loss:
+                best_trial, best_loss = trial, loss
+        if best_trial is None:
+            raise ValueError(f"model {name!r} has no finite loss among completed tuning trials")
         best_params[name] = dict(best_trial.params)
-        best_values[name] = float(best_trial.value)
+        best_values[name] = best_loss
         studies[name] = {
             "sampler": f"{type(study.sampler).__module__}.{type(study.sampler).__qualname__}",
             "seed": random_state + i,

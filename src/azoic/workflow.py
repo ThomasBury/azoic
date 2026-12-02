@@ -57,7 +57,7 @@ from azoic.metrics import (
     gini,
     op_ratio,
 )
-from azoic.models import FrequencySeverityModel, RiskGBM, RiskGLM
+from azoic.models import FrequencySeverityModel, RiskGBM, RiskGLM, _validate_tree_count
 from azoic.preprocessing import AutoBinner, AutoGrouper
 from azoic.tariff import RevisedTariff, revise_tariff
 from azoic.validation import temporal_split
@@ -645,6 +645,34 @@ def _split_indices(config: ExperimentConfig, df: pd.DataFrame) -> tuple[np.ndarr
     return perm[n_test:], perm[:n_test]
 
 
+def _inner_split_indices(
+    config: ExperimentConfig, df: pd.DataFrame, outer_train: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    try:
+        train, valid = _split_indices(config, df.iloc[outer_train])
+    except ValueError as error:
+        raise ValueError(f"tuning inner split on outer training rows: {error}") from None
+    return outer_train[train], outer_train[valid]
+
+
+def _validate_tuning_tree_counts(config: ExperimentConfig) -> None:
+    if config.tuning is None:
+        return
+    for name, space in config.tuning.search_space.items():
+        distribution = space.get("n_estimators")
+        if distribution is None:
+            continue
+        setting = f"model {name!r} tuning n_estimators"
+        if isinstance(distribution, IntDistribution):
+            _validate_tree_count(distribution.low, setting=f"{setting} lower bound")
+            _validate_tree_count(distribution.high, setting=f"{setting} upper bound")
+        elif isinstance(distribution, CategoricalDistribution):
+            for value in distribution.choices:
+                _validate_tree_count(value, setting=f"{setting} choice")
+        else:
+            raise ValueError(f"{setting} requires an integer range or positive integer choices")
+
+
 def _typed_scalar(value: Any) -> bytes:
     if isinstance(value, np.generic) and value.dtype.kind in "biufcSU":
         value = value.item()
@@ -752,10 +780,9 @@ def _validate_portfolio(config: ExperimentConfig, df: pd.DataFrame) -> None:
 def check_experiment(config: ExperimentConfig, *, df: pd.DataFrame | None = None) -> dict[str, Any]:
     """Check declared development data/config without fitting or writing files.
 
-    Requires explicit predictors. Reuses portfolio, feature and split rules;
-    checks estimator/preprocessor construction without learning mappings. No
-    dropping, repair or caps occur. This is not a guarantee of successful fitting:
-    backend convergence and fit-time predictor/mapping checks still apply.
+    Requires explicit predictors. Checks portfolio outcomes, GBM settings, splits
+    (including an inner split when tuning is declared), and estimator/preprocessor
+    construction. Backend convergence and fit-time predictor/mapping checks still apply.
     """
     if not config.features:
         raise ValueError("check requires a nonempty explicit `features` list")
@@ -764,8 +791,12 @@ def check_experiment(config: ExperimentConfig, *, df: pd.DataFrame | None = None
     _validate_portfolio(config, df)
     features = config.feature_columns(df)
     train, valid = _split_indices(config, df)
-    for model in config.models.values():
-        _build_model(config, model, features)
+    if config.tuning is not None:
+        _validate_tuning_tree_counts(config)
+        _inner_split_indices(config, df, train)
+    for name, model in config.models.items():
+        estimator, _ = _build_model(config, model, features)
+        _validate_model_settings(name, estimator)
     return {
         "evidence": "development",
         "n_rows": len(df),
@@ -787,6 +818,19 @@ def check_experiment(config: ExperimentConfig, *, df: pd.DataFrame | None = None
 
 def _drop_columns(X: pd.DataFrame, *, columns: list[str]) -> pd.DataFrame:
     return X.drop(columns=columns, errors="ignore")
+
+
+def _validate_model_settings(
+    name: str, estimator: RiskGLM | RiskGBM | FrequencySeverityModel | Pipeline
+) -> None:
+    if isinstance(estimator, Pipeline):
+        estimator = estimator.named_steps["model"]
+    if isinstance(estimator, RiskGBM):
+        estimator._validate_settings(f"model {name!r}")
+    elif isinstance(estimator, FrequencySeverityModel):
+        for role, component in (("frequency", estimator.freq), ("severity", estimator.sev)):
+            if isinstance(component, RiskGBM):
+                component._validate_settings(f"model {name!r} {role}")
 
 
 def _build_model(
@@ -852,11 +896,21 @@ def _evaluate_split(
         estimator, columns = _build_model(config, spec, feature_names)
         X_train, X_test = train_df[columns], test_df[columns]
         if estimators is None:
+            _validate_model_settings(name, estimator)
             estimator.fit(X_train, y_train)
         else:
             estimator = estimators[name]
         pred_test = np.asarray(estimator.predict(X_test), dtype=float)
 
+        if (
+            not diagnostics
+            and pred_test.shape == obs_test_agg.shape
+            and not np.isfinite(pred_test).all()
+        ):
+            results[name] = _SplitResult(
+                estimator, {"deviance_test": float("inf")}, pd.DataFrame(), {}
+            )
+            continue
         if np.any(pred_test <= 0):
             warnings.warn(
                 f"model {name!r} emitted non-positive predictions on test "

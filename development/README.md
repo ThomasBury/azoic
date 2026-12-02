@@ -6,13 +6,30 @@ Read historical records only when their evidence is needed.
 
 ## Current focus
 
+Complete one engineering milestone per session in the order below. Mark it `◐`
+before implementation and `☑` after its acceptance checks pass. Record actual
+results and the exact next action in the checkpoint, then stop.
+
+- ☑ [M65 — Verify the exported workbook price](milestones/m65-workbook-pricing.md).
+  The receiving-engine pilot and M62 workbook tasks require the corrected export.
+- ☑ [M66 — Catch invalid inputs and unusable results](archive/m66-workflow-validation.md).
+- ☑ [M67 — Measure and reduce large-review time](archive/m67-review-performance.md).
+- ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
+
+The [receiving-engine pilot](milestones/tariff-acceptance.md#receiving-engine-pilot)
+needs a pricing reviewer, a receiving engineer and staging access. The
+[actuarial study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) can
+proceed when a pricing actuary is available.
+
+## Completed work and ongoing observations
+
 - **0.7.2 delivery ☑** — published on 2026-11-19 from reviewed commit `15c9ec1`.
   [GitHub v0.7.2](https://github.com/ThomasBury/azoic/releases/tag/v0.7.2) and
   [PyPI 0.7.2](https://pypi.org/project/azoic/0.7.2/) are verified.
-  [PR #30](https://github.com/ThomasBury/azoic/pull/30) is open for merge.
+  [PR #30](https://github.com/ThomasBury/azoic/pull/30) merged at `fc13cb4`.
 - **Pages tutorial snapshot ☑** — the Pages workflow uses the verified
   freMTPL2 archive attached to GitHub v0.7.1 after two OpenML metadata failures.
-  The tutorial and strict site build passed locally. Pages verification awaits merge.
+  The tutorial and strict site build passed locally.
 - **0.7.1 delivery ☑** — published on 2026-11-19 from reviewed commit `eeda716`.
   [GitHub v0.7.1](https://github.com/ThomasBury/azoic/releases/tag/v0.7.1) and
   [PyPI 0.7.1](https://pypi.org/project/azoic/0.7.1/) are verified.
@@ -22,11 +39,9 @@ Read historical records only when their evidence is needed.
   [PyPI 0.7.0](https://pypi.org/project/azoic/0.7.0/) are verified.
   [PR #29](https://github.com/ThomasBury/azoic/pull/29) carries the changes and
   the 0.7.1 follow-up.
-- **0.6.2 audit remediation:** deliver one milestone per session in this order.
-  - ☑ Verify portfolio and fitted-model identity.
-  - ☑ Make workbook and scorer delivery agree.
-  - ☐ Harden preflight, tuning and large reviews.
-  - ☐ Close distribution, real-data tutorial, M62 and receiving-engine evidence.
+- **0.6.2 audit remediation:** portfolio and fitted-model identity and the
+  workbook label and mapping fixes are complete. M65 addresses the later
+  finding on continuous-price arithmetic after reopening the workbook.
 - **0.6.2 delivery ☑** — published on 2026-11-12 from reviewed commit `d459cd4`.
   [GitHub v0.6.2](https://github.com/ThomasBury/azoic/releases/tag/v0.6.2) and
   [PyPI 0.6.2](https://pypi.org/project/azoic/0.6.2/) are public and verified.
@@ -62,10 +77,11 @@ Read historical records only when their evidence is needed.
 
 | Obligation | Status and next action |
 | --- | --- |
-| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer; run the chain below, repair blockers and repeat failed tasks. |
+| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below with the M65 export, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
-| M47/M48 actuarial review | Obtain professional review and predictive comparisons of portfolio selection/target sensitivity; retain unresolved source-definition questions and missing-cost assumptions. Accounting checks alone cannot resolve them. |
-| External engine/deployment | Real receiving-engine agreement, deployment and rollback remain downstream evidence; synthetic agreement tests do not establish readiness. |
+| M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after M65. Deployment and rollback are downstream responsibilities. |
+| Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -172,7 +188,118 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — 0.7.2 delivery — 2026-11-19
+## Latest checkpoint — 0.8.0 preparation — 2026-12-02
+
+The PR branch includes M65–M68 and is based on the 0.7.2 merge. Package,
+lockfile and bundled skill versions match 0.8.0. The changelog records the
+workbook scoring-rule migration.
+
+Locked sync, Ruff, Ty, strict docs and `git diff --check` passed. The first
+full pytest run passed 1,581 tests with four skips and two expected failures.
+Its remaining saved-run subprocess timed out at 60 seconds during concurrent
+local validation, then passed in a focused rerun. The serial full rerun passed
+1,582 tests with four skips and two expected failures. Fresh runtime-only wheel
+and sdist installs passed the distribution smokes. The installed wheel passed the
+documented starter, and all 24 scoring chapter cells rendered to HTML with
+cached freMTPL2 data.
+
+Codex review found the continuous log coefficient missing from review CSV evidence.
+The factor table now retains it. The review suite passed 38 tests, including
+reconstructing frozen rates at `rtol=1e-12` from the saved evidence.
+With that fix, `just check` passed Ruff, Ty and 1,583 tests, with four skips
+and two expected failures. The strict documentation build and diff checks passed.
+
+Next action is PR review and CI on the 0.8.0 branch. M62 practitioner
+observations and the receiving-engine pilot still require participants and
+access as recorded above.
+
+## Previous checkpoint — M68 review decisions — 2026-12-02
+
+The API and CLI now generate a pending review without selection arguments and
+reject incomplete decisions. Pending reports include one-way plots for every
+candidate and the incumbent. The operations guide covers recording the decision
+beside the bundle and passing the frozen selection explicitly for final evaluation.
+
+The focused review and CLI suite passed 68 tests. All 12 CSVs matched byte for
+byte between pending and decided bundles through both entry points. Saved
+scoring passed with fitting and recalibration disabled. `just check` passed
+Ruff, Ty and 1,582 tests, with four skips and two expected failures.
+`just docs-build` and `git diff --check` passed.
+
+Next action is maintainer review of the local M65–M68 changes. M62 practitioner
+observations and the receiving-engine pilot still require participants and access
+as recorded above.
+
+## Previous checkpoint — M67 review performance — 2026-12-02
+
+Period scoring reuses row positions across the incumbent and both candidates.
+On the seeded 500,000-row workloads, median elapsed time fell from 70.77 to
+38.91 seconds (45.0%) with 120 periods. The four-period control was 5.6% faster
+and used 0.5% less peak RSS. All 12 CSVs matched byte for byte in every run.
+The [measurement record](archive/m67-review-performance.md) contains the
+individual runs and setup. The optimization meets all three thresholds.
+
+The focused tariff-review suite passed 29 tests. `just check` passed Ruff, Ty
+and 1,574 tests, with four skips and two expected failures. `just docs-build`
+and `git diff --check` passed.
+
+Next engineering session, start [M68](archive/m68-review-decisions.md) by
+adding coverage for pending decisions through the API and CLI.
+
+## Previous checkpoint — M66 workflow validation — 2026-12-01
+
+Shared outcome validation rejects numeric-looking text. Preflight and tuning
+check GBM settings, declared tree counts and the inner split before studies.
+Tuning selects the lowest finite completed loss and stops before refitting when
+a model has none. Saved CLI scoring rejects negative rates before writing.
+
+The new regressions reproduced 39 failures before the fix. The focused
+workflow, tuning, CLI, model and data suites passed 621 tests with two skips and
+two expected failures. A synthetic tuning smoke passed for an integer range
+and for categorical tree counts. `just check` passed Ruff, Ty and 1,573 tests,
+with four skips and two expected failures. `just docs-build` and
+`git diff --check` passed.
+
+Next engineering session, start M67 by measuring the current tariff review on
+the seeded 500,000-row workloads with 120 periods and four periods.
+
+## Previous checkpoint — M65 workbook pricing — 2026-12-01
+
+The reopened-workbook regression reproduced a relative error of `8.07e-9` for an
+input of 100 million cents. Workbook scoring rule `2` now exports the continuous
+log coefficient and the regression passes at `rtol=1e-12`, `atol=0`. Production
+export reopens the staged workbook, checks the mappings and prices accepted probes
+using the serialized factors and base. Tests cover structural and revised tariffs,
+one calibration, boundary and missing/unseen routes, and preservation of earlier
+bundles after forced failures.
+
+`just check` passed Ruff, Ty and 1,534 tests, with four skips and two expected
+failures. The focused suite passed 207 tests and the final readback rerun passed
+seven. `just docs-build` and `git diff --check` passed.
+
+The verified export is workbook scoring rule `2` in the working tree based on
+`dd54160`, with `src/azoic/tariff.py` Git blob `cc2be16a7027f19f352ede20f0230cf1db73a8bc`.
+The starter and distribution smokes passed outside the checkout against an
+installed local wheel with matching tariff source and existing checkout
+dependencies. The 24 scoring chapter Python cells passed on 667,673 cached
+freMTPL2 rows. Quarto's Jupyter kernel could not open a socket in the sandbox, so
+the HTML render remains pending.
+
+Run M62 and the pilot on a committed revision containing this workbook
+correction once participants and staging are available.
+
+## Previous checkpoint — review consolidation — 2026-11-25
+
+Recorded M65–M68 and the acceptance dependencies from the reviews of `bb2d04a`.
+`just check` passed with 1,531 tests, four skips and two expected failures.
+The strict docs build, local Markdown link checks and `git diff --check` passed.
+
+The next engineering session starts M65 by adding a failing regression for a
+large continuous input in a reopened workbook. Pilot preparation needs the
+reviewers and staging access. M62 observations and the actuarial study remain
+pending.
+
+## Previous checkpoint — 0.7.2 delivery — 2026-11-19
 
 Locked offline sync, workflow lint, strict Zensical and `just check` passed
 (1,531 tests, four skips, two expected failures). Fresh Python 3.12 installs
@@ -231,7 +358,7 @@ passed build and PyPI publication. PyPI lists the wheel and source archive.
 A fresh public install passed dependency, version and CLI checks. Its package
 and license files matched the locally validated wheel byte for byte.
 
-Next action: maintainer merge of PR #29.
+PR #29 subsequently merged at `bb2d04a`.
 
 ## Previous checkpoint — 0.7.0 delivery — 2026-11-19
 
