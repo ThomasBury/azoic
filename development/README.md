@@ -197,10 +197,17 @@ workbook scoring-rule migration.
 Locked sync, Ruff, Ty, strict docs and `git diff --check` passed. The first
 full pytest run passed 1,581 tests with four skips and two expected failures.
 Its remaining saved-run subprocess timed out at 60 seconds during concurrent
-local validation, then passed in a focused rerun. Fresh runtime-only wheel and
-sdist installs passed the distribution smokes. The installed wheel passed the
+local validation, then passed in a focused rerun. The serial full rerun passed
+1,582 tests with four skips and two expected failures. Fresh runtime-only wheel
+and sdist installs passed the distribution smokes. The installed wheel passed the
 documented starter, and all 24 scoring chapter cells rendered to HTML with
 cached freMTPL2 data.
+
+Codex review found the continuous log coefficient missing from review CSV evidence.
+The factor table now retains it. The review suite passed 38 tests, including
+reconstructing frozen rates at `rtol=1e-12` from the saved evidence.
+With that fix, `just check` passed Ruff, Ty and 1,583 tests, with four skips
+and two expected failures. The strict documentation build and diff checks passed.
 
 Next action is PR review and CI on the 0.8.0 branch. M62 practitioner
 observations and the receiving-engine pilot still require participants and

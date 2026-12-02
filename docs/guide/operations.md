@@ -290,7 +290,7 @@ its saved artifacts and environment; it contains record IDs and outcomes.
 | `temporal.csv` | Period totals, available counts and diagnostics within each partition; empty when no `time_col` is declared |
 | `rate_changes.csv` | Percentage-change bands, unchanged rows and explicitly undefined zero-incumbent cases, with counts/exposure and costs |
 | `mappings.csv`, `mapping_changes.csv` | Native preprocessing snapshots and before/after changes relative to the first candidate |
-| `factors.csv`, `factor_changes.csv`, `revision_history.csv` | Complete log-link GLM factors/base, changes relative to the first candidate, and recorded replacement reasons |
+| `factors.csv`, `factor_changes.csv`, `revision_history.csv` | Log-link GLM base and factors, including continuous log coefficients, changes relative to the first candidate, and recorded replacement reasons |
 
 Markdown previews stop at twelve rows; CSVs retain every row and unrounded
 rates. Review the linked full tables before choosing a tariff. Empty cells mean

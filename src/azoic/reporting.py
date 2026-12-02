@@ -764,6 +764,7 @@ def tariff_review(
             "level_type",
             "multiplicative_factor",
             "application",
+            "log_coefficient",
         ]
     )
     if rationale is None:
