@@ -24,6 +24,7 @@ from azoic import (
     tariff_review,
 )
 from azoic.cli import app
+from azoic.reporting import _review_metrics
 from azoic.tariff import RevisedTariff
 from tests.conftest import make_synthetic_portfolio
 
@@ -96,11 +97,18 @@ def review(journey, out, **kwargs):
         incumbent=incumbent,
         incumbent_rate="old_rate",
         out=out,
-        selected="revised/glm",
-        rationale="Review age changes and totals.",
         segments=["region"],
         **kwargs,
     )
+
+
+def assert_same_review_csvs(first, second):
+    def evidence(report):
+        return {csv.name: csv.read_bytes() for csv in report.parent.glob("*.csv")}
+
+    first_csvs = evidence(first)
+    assert first_csvs
+    assert first_csvs == evidence(second)
 
 
 def test_review_complete_no_fit_journey_and_independent_totals(journey, tmp_path, monkeypatch):
@@ -114,11 +122,25 @@ def test_review_complete_no_fit_journey_and_independent_totals(journey, tmp_path
         monkeypatch.setattr(cls, "fit", reject)
     monkeypatch.setattr("azoic.tariff.recalibrate_for_total", reject)
     shuffled = incumbent.sample(frac=1, random_state=9)
-    path = review(
-        (frame, shuffled, runs), tmp_path / "review", limitations=["Synthetic claims only."]
+    pending = review(
+        (frame, shuffled, runs), tmp_path / "pending", limitations=["Synthetic claims only."]
     )
+    path = review(
+        (frame, shuffled, runs),
+        tmp_path / "review",
+        selected="revised/glm",
+        rationale="Review age changes and totals.",
+        limitations=["Synthetic claims only."],
+    )
+    pending_text = pending.read_text()
+    assert "**Decision pending**" in pending_text and "Selected:" not in pending_text
+    for label in ("incumbent", *expected):
+        assert f"region: {label}](segment-" in pending_text
+    assert len(list(pending.parent.glob("segment-*.png"))) == 2 * (1 + len(expected))
+    assert_same_review_csvs(pending, path)
     text = path.read_text()
     assert "Selected: **revised/glm**" in text and "Synthetic claims only." in text
+    assert "Review age changes and totals." in text
     assert "not final-test evidence" in text and "undefined percentage changes" in text
     assert "EUR per exposure-year" in text and "paid at observation end" in text
     assert "Documented synthetic age review" in text
@@ -171,6 +193,73 @@ def test_review_complete_no_fit_journey_and_independent_totals(journey, tmp_path
     for csv in path.parent.glob("*.csv"):
         assert f"]({csv.name})" in text
         pd.read_csv(csv)
+
+
+@pytest.mark.parametrize(
+    ("decision", "message"),
+    [
+        ({"selected": "revised/glm"}, "supplied together"),
+        ({"rationale": "Review totals"}, "supplied together"),
+        ({"selected": "revised/glm", "rationale": " \t\n"}, "nonblank rationale"),
+        ({"selected": "unknown/glm", "rationale": "Review totals"}, "selected must be"),
+    ],
+)
+def test_review_rejects_invalid_decisions(journey, tmp_path, decision, message):
+    with pytest.raises(ValueError, match=message):
+        review(journey, tmp_path / "review", **decision)
+    assert not list(tmp_path.iterdir())
+
+
+def test_review_period_metrics_follow_ordered_labels_and_partition_rows(journey, tmp_path):
+    frame, incumbent, runs = journey
+    labels = ["2025-Q3", "2025-Q1", "2025-Q2"]
+    periods = pd.Categorical(
+        np.resize(labels[::-1], len(frame)),
+        categories=[labels[0], "unused", *labels[1:]],
+        ordered=True,
+    )
+    frame = frame.assign(period=periods)
+    config = runs["fitted"][0].config
+    run, fitted = run_experiment(config, df=frame, return_estimators=True)
+    rates = fitted["glm"].predict(frame[run.feature_names])
+    path = tariff_review(
+        {"fit": (run, fitted)},
+        df=frame,
+        incumbent=incumbent,
+        incumbent_rate="old_rate",
+        selected="fit/glm",
+        out=tmp_path / "ordered",
+        rationale="Check ordered period diagnostics.",
+        segments=["region"],
+    )
+    temporal = pd.read_csv(path.parent / "temporal.csv")
+    combined_order = []
+    for candidate, prediction in (("incumbent", incumbent.old_rate.to_numpy()), ("fit/glm", rates)):
+        for partition, positions in (
+            ("development", np.arange(len(frame))),
+            ("training", np.asarray(run.train_indices)),
+            ("validation", np.asarray(run.test_indices)),
+        ):
+            for label in labels:
+                combined_order.append((candidate, partition, label))
+                rows = positions[periods[positions] == label]
+                amount = frame.claim_amount.to_numpy()[rows]
+                exposure = frame.exposure.to_numpy()[rows]
+                rate = prediction[rows]
+                expected = _review_metrics(amount, rate, exposure)
+                match = temporal[
+                    (temporal.candidate == candidate)
+                    & (temporal.partition == partition)
+                    & (temporal.period == label)
+                ].iloc[0]
+                assert match.exposure == pytest.approx(exposure.sum())
+                assert match.claim_amount == pytest.approx(amount.sum())
+                assert match.claim_count == frame.claim_count.to_numpy()[rows].sum()
+                assert match.predicted_claim_amount == pytest.approx(np.dot(rate, exposure))
+                for metric in ("gini", "deviance", "d2"):
+                    np.testing.assert_allclose(match[metric], expected[metric], rtol=1e-12)
+    actual_order = temporal[["candidate", "partition", "period"]].itertuples(index=False, name=None)
+    assert list(actual_order) == combined_order
 
 
 @pytest.mark.parametrize(
@@ -251,7 +340,8 @@ def test_review_failure_cleans_partial_bundle(journey, tmp_path, monkeypatch, fa
     assert plt.get_fignums() == []
 
 
-def test_review_cli_saved_candidates_without_fit(journey, tmp_path, monkeypatch):
+@pytest.fixture
+def review_cli_args(journey, tmp_path, monkeypatch):
     frame, incumbent, runs = journey
     for alias in ("fitted", "revised"):
         save_run(*runs[alias], tmp_path / f"{alias}.pkl")
@@ -259,35 +349,59 @@ def test_review_cli_saved_candidates_without_fit(journey, tmp_path, monkeypatch)
     incumbent.iloc[::-1].to_parquet(tmp_path / "incumbent.parquet")
     monkeypatch.setattr(RiskGLM, "fit", reject)
     monkeypatch.setattr("azoic.tariff.recalibrate_for_total", reject)
-    result = CliRunner().invoke(
-        app,
-        [
-            "report",
-            "--review",
-            "--run",
-            str(tmp_path / "fitted.pkl"),
-            "--run",
-            str(tmp_path / "revised.pkl"),
-            "--data",
-            str(tmp_path / "development.parquet"),
-            "--incumbent",
-            str(tmp_path / "incumbent.parquet"),
-            "--incumbent-rate",
-            "old_rate",
-            "--selected",
-            "revised/glm",
-            "--rationale",
-            "Age selection evidence",
-            "--segment",
-            "region",
-            "--out",
-            str(tmp_path / "review"),
-        ],
-    )
-    assert result.exit_code == 0, (result.output, result.exception)
-    assert (tmp_path / "review" / "review.md").exists()
-    missing = CliRunner().invoke(app, ["report", "--review", "--run", str(tmp_path / "fitted.pkl")])
+    return [
+        "report",
+        "--review",
+        "--run",
+        str(tmp_path / "fitted.pkl"),
+        "--run",
+        str(tmp_path / "revised.pkl"),
+        "--data",
+        str(tmp_path / "development.parquet"),
+        "--incumbent",
+        str(tmp_path / "incumbent.parquet"),
+        "--incumbent-rate",
+        "old_rate",
+        "--segment",
+        "region",
+    ]
+
+
+def test_review_cli_saved_candidates_without_fit(review_cli_args, tmp_path):
+    runner = CliRunner()
+    pending = tmp_path / "pending"
+    decided = tmp_path / "decided"
+    for out, flags in (
+        (pending, []),
+        (decided, ["--selected", "incumbent", "--rationale", "Retain the incumbent"]),
+    ):
+        result = runner.invoke(app, [*review_cli_args, "--out", str(out), *flags])
+        assert result.exit_code == 0, (result.output, result.exception)
+    pending_report = pending / "review.md"
+    decided_report = decided / "review.md"
+    assert "**Decision pending**" in pending_report.read_text()
+    assert "Selected: **incumbent**" in decided_report.read_text()
+    assert "Retain the incumbent" in decided_report.read_text()
+    assert_same_review_csvs(pending_report, decided_report)
+    missing = runner.invoke(app, ["report", "--review", "--run", str(tmp_path / "fitted.pkl")])
     assert missing.exit_code == 2 and "requires" in missing.output
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--selected", "revised/glm"], "supplied together"),
+        (["--rationale", "Review totals"], "supplied together"),
+        (["--selected", "incumbent", "--rationale", "  "], "nonblank rationale"),
+        (["--selected", "unknown/glm", "--rationale", "Review totals"], "selected must be"),
+    ],
+)
+def test_review_cli_rejects_invalid_decisions(review_cli_args, tmp_path, flags, message):
+    out = tmp_path / "review"
+    result = CliRunner().invoke(app, [*review_cli_args, "--out", str(out), *flags])
+    assert result.exit_code == 2, (result.output, result.exception)
+    assert message in result.output
+    assert not out.exists()
 
 
 def test_review_zero_rates_missing_counts_periods_and_default_segments(
@@ -316,7 +430,15 @@ def test_review_zero_rates_missing_counts_periods_and_default_segments(
     assert zero.predicted_claim_amount.eq(0).all() and zero.o_p_ratio.isna().all()
     assert zero.deviance.eq(np.inf).all() and zero.d2.isna().all()
     assert totals.claim_count.isna().all()
-    assert pd.read_csv(path.parent / "temporal.csv").empty
+    temporal = pd.read_csv(path.parent / "temporal.csv")
+    assert temporal.empty
+    assert list(temporal.columns) == [
+        "candidate",
+        "partition",
+        "period",
+        "exposure",
+        "claim_amount",
+    ]
     assert set(pd.read_csv(path.parent / "segments.csv").feature) == {
         "driver_age",
         "region",

@@ -305,8 +305,8 @@ def tariff_from_sheets(workbook_sheets):
     numeric_factors = {}
     categorical_factors = {}
     for row in workbook_sheets["factors"].itertuples(index=False):
-        if row.level == "_per_unit":
-            numeric_factors[row.feature] = float(np.log(row.multiplicative_factor))
+        if row.application == "EXP(log_coefficient * value)":
+            numeric_factors[row.feature] = float(row.log_coefficient)
         else:
             categorical_factors.setdefault(row.feature, {})[str(row.level)] = float(
                 row.multiplicative_factor

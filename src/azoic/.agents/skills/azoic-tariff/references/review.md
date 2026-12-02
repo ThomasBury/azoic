@@ -2,15 +2,21 @@
 
 Check the installed version and artifact trust first. Inputs are saved development
 candidates, their exact original development frame, an incumbent frame with the
-same unique ID column and annual technical `incumbent_rate`, a new output directory,
-and the human's declared selection/rationale. All candidates must share portfolio
-basis, fingerprint and development split membership. Different mappings/features
-are allowed; mixed populations or currencies are not.
+same unique ID column and annual technical `incumbent_rate`, and a new output
+directory. All candidates must share the same portfolio basis, fingerprint and
+development split membership. Candidates may use different mappings and features.
 
-The example reads `selection.json` containing `selected` (such as `revised/glm`,
-`original/glm`, `original/gbm` or `incumbent`) and a nonempty `rationale`.
-If the user has not selected a candidate, diagnose/compare first and request
-the declaration before completing this report; do not invent an approval.
+When the installed `tariff_review` supports optional decision arguments, omit
+both for a pending review. After examining the tables, the reviewer writes
+`decision.md` beside `review.md` with the date, reviewer, bundle identity,
+selection or rejection, and rationale citing the relevant tables. Keep the
+evidence as generated.
+
+The example supplies a decision already made by the reviewer. It also works
+with earlier versions that require both arguments. Read `selection.json`
+containing `selected` (such as `revised/glm`, `original/gbm` or `incumbent`)
+and a nonblank `rationale`. For final evaluation, pass the selected fitted run,
+model name and rationale explicitly.
 
 ```python
 import json

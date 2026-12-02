@@ -10,17 +10,16 @@ Complete one engineering milestone per session in the order below. Mark it `◐`
 before implementation and `☑` after its acceptance checks pass. Record actual
 results and the exact next action in the checkpoint, then stop.
 
-- ☐ [M65 — Verify the exported workbook price](milestones/m65-workbook-pricing.md).
-  Start here. The corrected export is required for the receiving-engine pilot
-  and M62 workbook tasks.
-- ☐ [M66 — Catch invalid inputs and unusable results](milestones/m66-workflow-validation.md).
-- ☐ [M67 — Measure and reduce large-review time](milestones/m67-review-performance.md).
-- ☐ [M68 — Let reviewers decide after seeing the evidence](milestones/m68-review-decisions.md).
-  Measure M67 against the current report before changing its decision workflow.
+- ☑ [M65 — Verify the exported workbook price](milestones/m65-workbook-pricing.md).
+  The receiving-engine pilot and M62 workbook tasks require the corrected export.
+- ☑ [M66 — Catch invalid inputs and unusable results](archive/m66-workflow-validation.md).
+- ☑ [M67 — Measure and reduce large-review time](archive/m67-review-performance.md).
+- ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
 
-Prepare the [receiving-engine pilot](milestones/tariff-acceptance.md#receiving-engine-pilot)
-alongside M65. The [actuarial study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity)
-can proceed when a pricing actuary is available.
+The [receiving-engine pilot](milestones/tariff-acceptance.md#receiving-engine-pilot)
+needs a pricing reviewer, a receiving engineer and staging access. The
+[actuarial study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) can
+proceed when a pricing actuary is available.
 
 ## Completed work and ongoing observations
 
@@ -82,7 +81,7 @@ can proceed when a pricing actuary is available.
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
 | External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after M65. Deployment and rollback are downstream responsibilities. |
-| Installed distribution and real-data tutorial | Attribute existing checks to the versions they covered. Record installed workbook smoke and real-data render evidence for the corrected revision separately. |
+| Installed distribution and real-data tutorial | The local M65 wheel passed the starter and distribution smokes with existing dependencies. The scoring chapter cells passed on cached freMTPL2 data. Quarto rendering remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -189,7 +188,82 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — review consolidation — 2026-11-25
+## Latest checkpoint — M68 review decisions — 2026-12-02
+
+The API and CLI now generate a pending review without selection arguments and
+reject incomplete decisions. Pending reports include one-way plots for every
+candidate and the incumbent. The operations guide covers recording the decision
+beside the bundle and passing the frozen selection explicitly for final evaluation.
+
+The focused review and CLI suite passed 68 tests. All 12 CSVs matched byte for
+byte between pending and decided bundles through both entry points. Saved
+scoring passed with fitting and recalibration disabled. `just check` passed
+Ruff, Ty and 1,582 tests, with four skips and two expected failures.
+`just docs-build` and `git diff --check` passed.
+
+Next action is maintainer review of the local M65–M68 changes. M62 practitioner
+observations and the receiving-engine pilot still require participants and access
+as recorded above.
+
+## Previous checkpoint — M67 review performance — 2026-12-02
+
+Period scoring reuses row positions across the incumbent and both candidates.
+On the seeded 500,000-row workloads, median elapsed time fell from 70.77 to
+38.91 seconds (45.0%) with 120 periods. The four-period control was 5.6% faster
+and used 0.5% less peak RSS. All 12 CSVs matched byte for byte in every run.
+The [measurement record](archive/m67-review-performance.md) contains the
+individual runs and setup. The optimization meets all three thresholds.
+
+The focused tariff-review suite passed 29 tests. `just check` passed Ruff, Ty
+and 1,574 tests, with four skips and two expected failures. `just docs-build`
+and `git diff --check` passed.
+
+Next engineering session, start [M68](archive/m68-review-decisions.md) by
+adding coverage for pending decisions through the API and CLI.
+
+## Previous checkpoint — M66 workflow validation — 2026-12-01
+
+Shared outcome validation rejects numeric-looking text. Preflight and tuning
+check GBM settings, declared tree counts and the inner split before studies.
+Tuning selects the lowest finite completed loss and stops before refitting when
+a model has none. Saved CLI scoring rejects negative rates before writing.
+
+The new regressions reproduced 39 failures before the fix. The focused
+workflow, tuning, CLI, model and data suites passed 621 tests with two skips and
+two expected failures. A synthetic tuning smoke passed for an integer range
+and for categorical tree counts. `just check` passed Ruff, Ty and 1,573 tests,
+with four skips and two expected failures. `just docs-build` and
+`git diff --check` passed.
+
+Next engineering session, start M67 by measuring the current tariff review on
+the seeded 500,000-row workloads with 120 periods and four periods.
+
+## Previous checkpoint — M65 workbook pricing — 2026-12-01
+
+The reopened-workbook regression reproduced a relative error of `8.07e-9` for an
+input of 100 million cents. Workbook scoring rule `2` now exports the continuous
+log coefficient and the regression passes at `rtol=1e-12`, `atol=0`. Production
+export reopens the staged workbook, checks the mappings and prices accepted probes
+using the serialized factors and base. Tests cover structural and revised tariffs,
+one calibration, boundary and missing/unseen routes, and preservation of earlier
+bundles after forced failures.
+
+`just check` passed Ruff, Ty and 1,534 tests, with four skips and two expected
+failures. The focused suite passed 207 tests and the final readback rerun passed
+seven. `just docs-build` and `git diff --check` passed.
+
+The verified export is workbook scoring rule `2` in the working tree based on
+`dd54160`, with `src/azoic/tariff.py` Git blob `cc2be16a7027f19f352ede20f0230cf1db73a8bc`.
+The starter and distribution smokes passed outside the checkout against an
+installed local wheel with matching tariff source and existing checkout
+dependencies. The 24 scoring chapter Python cells passed on 667,673 cached
+freMTPL2 rows. Quarto's Jupyter kernel could not open a socket in the sandbox, so
+the HTML render remains pending.
+
+Run M62 and the pilot on a committed revision containing this workbook
+correction once participants and staging are available.
+
+## Previous checkpoint — review consolidation — 2026-11-25
 
 Recorded M65–M68 and the acceptance dependencies from the reviews of `bb2d04a`.
 `just check` passed with 1,531 tests, four skips and two expected failures.

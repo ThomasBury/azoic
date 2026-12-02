@@ -222,11 +222,10 @@ Frequency-severity tuning remains unsupported.
 
 ## Prepare a tariff review with an incumbent
 
-This Azoic 0.6.0 API writes a self-contained development review: a
-Markdown decision record, full CSV evidence and the existing lift/one-way plots.
-It scores fitted candidates without fitting or recalibrating them. Keep final-test
-data reserved for the later frozen evaluation; repeated development validation
-cannot establish independent superiority.
+The review bundle contains a Markdown report, complete CSV tables, and lift and
+one-way plots. Generate it before asking the reviewer to choose a tariff. The
+report scores fitted candidates without fitting or recalibrating them. Keep
+final-test data reserved for the later frozen evaluation.
 
 Use the original development frame in its saved order. Every run must record
 `spec.id_col`, the same IDs, fingerprint, portfolio basis and training/validation
@@ -251,17 +250,15 @@ report = tariff_review(
     incumbent=pd.read_parquet("incumbent.parquet"),  # ID plus technical_rate
     incumbent_rate="technical_rate",
     out="tariff-review-01",  # new directory; its parent must exist
-    selected="revised/tweedie-glm",
-    rationale="Retain the reviewed age mapping and documented factor changes. "
-              "Training level reconciles; review validation segments before approval.",
     limitations=["Sparse segments remain uncertain; independent final evaluation is pending."],
     segments=["driver_age", "region"],
 )
 print(report)  # tariff-review-01/review.md
 ```
 
-Candidate labels are `alias/model`; `selected` may also be `incumbent`. The
-selection and rationale are the author's declaration, not an automatic approval.
+With both decision arguments omitted, `review.md` shows **Decision pending**.
+If the reviewer has already made a decision at generation time, supply both
+`selected` (an `alias/model` label or `incumbent`) and a nonblank `rationale`.
 To create a recalibrated candidate beforehand, call `revise_run` with
 `replacements=[]` and `recalibrate=True`, using its recorded training population
 as in the [revision recipe](#revise-factors-on-a-separate-candidate). Save that
@@ -274,8 +271,7 @@ The equivalent saved-run command uses each file's unique stem as its alias:
 ```bash
 azoic report --review --run fitted.pkl --run recalibrated.pkl --run revised.pkl \
   --data development.parquet --incumbent incumbent.parquet \
-  --incumbent-rate technical_rate --selected revised/tweedie-glm \
-  --rationale "Reviewed age mapping and factor changes; final evaluation pending." \
+  --incumbent-rate technical_rate \
   --segment driver_age --segment region --out tariff-review-01
 ```
 
@@ -308,11 +304,41 @@ Segments default to the first run's raw predictors; protected columns are always
 included. Raw numeric values can produce large tables; pass a short explicit
 `segments` list for focused reviews. Groups stay identical across candidates;
 they are not each model's learned bins. Missing raw levels retain their totals.
-The report shows lift plots for every candidate and one-way plots for the selected
-candidate. GBM/FSM candidates retain metrics and rate comparisons but have no
-multiplicative factor decomposition. Temporal tables are descriptive when the
-underlying split is random. Change bands are descriptive, not universal approval
-thresholds, and no superiority claim follows from this report alone.
+The report shows lift plots for the incumbent and every candidate. Pending reviews
+also show one-way plots for all of them. When a selection is supplied at generation
+time, the one-way plots focus on that selection. GBM/FSM candidates retain metrics
+and rate comparisons but have no multiplicative factor decomposition.
+Temporal tables are descriptive when the underlying split is random. Use change
+bands to describe rate movements. Claims of superiority require independent
+evidence.
+
+### Record the review decision
+
+After reading the full tables, the reviewer writes `decision.md` alongside
+`review.md` in the completed bundle directory. Keep the report, tables and plots
+as generated. Use the retained bundle's unique archive ID or path and the
+development fingerprint from `review.md` to identify the evidence. Keep the
+saved run files with the bundle so a candidate label resolves to the fitted artifact.
+
+```markdown
+# Tariff review decision
+
+- Date (YYYY-MM-DD) — <decision date>
+- Reviewer — <name or reviewer ID>
+- Bundle — <unique archive ID or path>, development fingerprint <from review.md>
+- Decision — <select alias/model, retain incumbent, or reject all candidates>
+
+## Rationale
+
+Cite the CSV filename, candidate, partition, and segment or period where
+applicable. Record what the observed results support and what remains uncertain.
+```
+
+For example, cite validation O/P in `totals.csv` and the exposure and claim counts
+behind an affected age group in `segments.csv`. A rejection should identify the
+evidence or gaps that prevent selection. If a candidate is selected, pass its
+saved fitted run, model name and rationale explicitly to
+[final evaluation](#freeze-final-evidence-then-refit-production-explicitly).
 
 ## Log a completed run to MLflow
 
@@ -428,9 +454,20 @@ azoic export-tariff \
 
 | Sheet | Contents |
 |---|---|
-| `base_rate` | Multiplicative base, family, resolved link, intercept, and recalibration metadata |
-| `factors` | Numeric per-unit factors and categorical level relativities |
+| `base_rate` | Multiplicative base, `scoring_rule_version`, family, resolved link, intercept, and recalibration metadata |
+| `factors` | Continuous log coefficients with reference per-unit multipliers, and typed categorical level relativities |
 | `mappings` | Feature roles, levels, references, and fitted bin/group mappings |
+
+Scoring rule `2` uses `EXP(log_coefficient * value)` for each continuous
+feature and the matching `multiplicative_factor` for each categorical level.
+Apply the fitted mappings first, then combine the factors with `base_rate`.
+Sum the continuous log contributions before exponentiating. For example,
+with a base of 100,000, a log coefficient of `3.183e-9` per cent and an insured
+value of 100,000,000 cents, the rate before categorical factors is
+`100000 * EXP(3.183e-9 * 100000000)`, about 137,478.86 per exposure year.
+Regenerate workbooks with continuous features and update pricing templates
+that raise `multiplicative_factor` to the input value. The continuous per-unit
+multiplier is a reference value.
 
 Pipeline export supports native `AutoBinner` and `AutoGrouper` steps, the
 workflow's column removal, and `None` / `"passthrough"` steps. Preprocessing
@@ -542,8 +579,9 @@ columns inside the meta-estimator instead.
 
 ## Freeze final evidence, then refit production explicitly
 
-Finish development review and record the selected candidate and rationale before
-opening the reserved final-test portfolio. Keep the
+Finish development review and record the selected fitted run, model name and
+rationale before opening the reserved final-test portfolio. Supply that frozen
+selection explicitly to final evaluation. Keep the
 [original membership manifest](actuarial-workflow.md#freeze-portfolio-membership-before-experimenting)
 and the same target, exposure and claim valuation basis. Evaluation scores the
 existing fitted candidate: it does not fit, tune, revise factors or recalibrate.
@@ -668,8 +706,8 @@ The new handoff directory contains:
 
 | File | Contract |
 | --- | --- |
-| `specification.json` | `azoic.production.1`: predictor types/declared units, portfolio basis, ordered typed mappings, exact edges/closure/routes, base/factors/formula, calibration, revisions, artifact hashes, runtime/settings and evaluation/refit lineage |
-| `tariff.xlsx` | Existing `base_rate`, `factors`, `mappings` sheets; rates match the fitted artifact without further calibration |
+| `specification.json` | `azoic.production.1`: predictor types/declared units, portfolio basis, ordered typed mappings, exact edges/closure/routes, base/factors/formula, workbook scoring-rule version, calibration, revisions, artifact hashes, runtime/settings and evaluation/refit lineage |
+| `tariff.xlsx` | `base_rate`, `factors`, `mappings`; the workbook and specification both use the same log-coefficient formula and include any recorded calibration in the base |
 | `production.pkl` | Trusted same-environment production Run and fitted model; source row frames are excluded |
 | `agreement.json` | Caller synthetic cases plus exact/neighboring boundaries, known levels, missing/unseen inputs and nonfinite numeric probes; expected unrounded rate or explicit rejection |
 | `score.py` | With no arguments, verifies agreement cases; with input Parquet/output CSV arguments, batch scores rates and optional exposure-period costs |
@@ -681,7 +719,10 @@ Probe construction and both recipe modes use the recorded category vocabulary
 and order. Unmatched raw categories are rejected before dtype conversion.
 Fixed groups send unmatched values to the declared unseen destination and
 missing values to the declared missing destination. Agreement uses relative
-tolerance `1e-12` and absolute tolerance zero. Rates are unrounded. Period cost
+tolerance `1e-12` and absolute tolerance zero. Before delivery Azoic reopens the
+staged workbook, checks the mappings, and prices the accepted probes with the
+serialized base and factors on fitted transformed inputs. A mismatch fails the
+export and identifies the case or changed mapping. Rates are unrounded. Period cost
 is rate times exposure in years. The recipe preserves input order and
 available IDs. An existing handoff directory is rejected; failed writes remove
 staging and preserve earlier bundles. The specification and saved run include

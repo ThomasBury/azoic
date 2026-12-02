@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Excel tariff scoring rule `2` exports continuous log coefficients. Regenerate
+  workbooks with continuous features and update templates that exponentiate
+  per-unit multipliers to use `EXP(log_coefficient * value)`.
+- Production export reopens the staged workbook, checks its mappings and verifies
+  prices against the frozen scorer before delivering the bundle.
+- Portfolio validation rejects text in exposure, claim amounts and claim counts.
+  Preflight and tuning check GBM settings, tree-count search spaces and inner
+  split feasibility before any trials. Tuning requires a finite completed loss
+  for each model before refitting.
+- Saved-model CLI prediction rejects negative rates before writing the CSV.
+- Tariff reviews reuse period membership across the incumbent and candidates to
+  reduce generation time on portfolios with many periods.
+- Generate a tariff review with the decision pending, then record the reviewer's
+  selection or rejection in `decision.md` alongside the original evidence.
+
 ## 0.7.2 — 2026-11-19
 
 - Build the online tutorial from a verified copy of the freMTPL2 data so

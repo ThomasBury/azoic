@@ -46,6 +46,11 @@ def _validate_outcomes(exposure, claim_amount, claim_count=None) -> None:
         name = f"{role} (column {getattr(values, 'name', role)!r})"
         if np.ndim(values) != 1:
             raise ValueError(f"portfolio outcomes must be one-dimensional: {name}")
+        if not pd.api.types.is_numeric_dtype(values):
+            text = pd.Series(values, dtype=object).map(
+                lambda value: isinstance(value, (str, bytes))
+            )
+            _raise_for_rows(f"{name} must contain only numeric finite values", text.to_numpy(bool))
         try:
             array = np.asarray(values, dtype=float)
         except (TypeError, ValueError):
