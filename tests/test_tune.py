@@ -497,9 +497,12 @@ def test_tuning_completes_with_claim_free_inner_and_outer_holdouts(tmp_path, ret
     assert bool(result.estimators) == return_estimators
 
 
-def test_tuning_trial_with_nonpositive_predictions_returns_inf_without_crashing(
+def test_tuning_all_unusable_trials_stop_before_final_fit_or_outer_scoring(
     tmp_path: Path,
+    monkeypatch,
 ) -> None:
+    from azoic.models import RiskGLM
+
     df = pd.DataFrame(
         {
             "driver_age": [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, -50.0, -60.0, -70.0, -80.0],
@@ -533,10 +536,74 @@ def test_tuning_trial_with_nonpositive_predictions_returns_inf_without_crashing(
             "search_space": {"glm-normal": {"alpha": {"type": "categorical", "choices": [0.0]}}},
         },
     )
+    study = optuna.create_study()
+    monkeypatch.setattr(optuna, "create_study", lambda **kwargs: study)
+    fit, predict = RiskGLM.fit, RiskGLM.predict
+    fits, predictions = [], []
+
+    def record_fit(self, X, y):
+        fits.append(tuple(X.index))
+        return fit(self, X, y)
+
+    def record_predict(self, X):
+        predictions.append(tuple(X.index))
+        return predict(self, X)
+
+    monkeypatch.setattr(RiskGLM, "fit", record_fit)
+    monkeypatch.setattr(RiskGLM, "predict", record_predict)
+    with (
+        pytest.warns(UserWarning, match="non-positive predictions"),
+        pytest.raises(ValueError, match="glm-normal.*no finite"),
+    ):
+        tune_experiment(cfg)
+    assert fits == [tuple(range(6))]
+    assert predictions == [(6, 7)]
+    assert [trial.value for trial in study.trials] == [float("inf")]
+    assert study.trials[0].state == optuna.trial.TrialState.COMPLETE
+
+
+def test_tuning_keeps_unusable_trials_and_refits_lowest_finite_loss(tmp_path, monkeypatch):
+    from azoic.models import RiskGLM
+
+    config = _config(
+        tmp_path,
+        models={"glm": _glm()},
+        tuning={
+            "n_trials": 4,
+            "search_space": {
+                "glm": {"alpha": {"type": "categorical", "choices": [0.1, 0.2, 0.3, 0.4]}}
+            },
+        },
+    )
+    df = pd.read_parquet(config.data_path)
+    rates = {0.1: 0.0, 0.2: 100.0, 0.3: float("nan"), 0.4: 50.0}
+    study = optuna.create_study()
+    for alpha in rates:
+        study.enqueue_trial({"alpha": alpha})
+    monkeypatch.setattr(optuna, "create_study", lambda **kwargs: study)
+    outer_train, _ = _split_indices(config, df)
+    _, inner_test = _split_indices(config, df.iloc[outer_train])
+    inner_test_index = df.iloc[outer_train[inner_test]].index
+    predict = RiskGLM.predict
+
+    def trial_predict(self, X):
+        if X.index.equals(inner_test_index):
+            return np.full(len(X), rates[self.alpha])
+        return predict(self, X)
+
+    monkeypatch.setattr(RiskGLM, "predict", trial_predict)
     with pytest.warns(UserWarning, match="non-positive predictions"):
-        result = tune_experiment(cfg, n_trials=1)
-    assert result.best_values["glm-normal"] == float("inf")
-    assert result.run.models["glm-normal"].metrics["deviance_test"] == float("inf")
+        result = tune_experiment(config, df=df, calibration_penalty=0, return_estimators=True)
+
+    trials = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
+    assert len(trials) == 4
+    assert trials[0].value == trials[2].value == float("inf")
+    assert np.isfinite(trials[1].value) and np.isfinite(trials[3].value)
+    assert trials[1].value != trials[3].value
+    winner = min((trials[1], trials[3]), key=lambda trial: trial.value)
+    assert result.best_params["glm"] == winner.params
+    assert result.best_values["glm"] == winner.value
+    assert result.estimators["glm"].alpha == winner.params["alpha"]
 
 
 @pytest.mark.parametrize("preprocess", [False, True])

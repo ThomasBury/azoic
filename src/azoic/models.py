@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
+from numbers import Integral, Real
 from typing import Any, Self
 
 import numpy as np
@@ -51,6 +52,11 @@ _GBM_OBJECTIVE_POWER = {
     "mean_squared_error": 0.0,
     "mse": 0.0,
 }
+
+
+def _validate_tree_count(value: Any, *, setting: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
+        raise ValueError(f"{setting} must be a positive integer; got {value!r}")
 
 
 def _pop_weight(X, exposure_col, sample_weight, *, require_exposure=False):
@@ -312,7 +318,7 @@ class RiskGBM(RegressorMixin, BaseEstimator):
     subsample, subsample_freq, colsample_bytree, reg_alpha, reg_lambda,
     random_state, n_jobs, verbose
         Forwarded explicitly to LightGBM (no ``**kwargs``; LightGBM kwargs break
-        ``get_params`` per AGENTS.md).
+        ``get_params`` per AGENTS.md). ``n_estimators`` must be a positive integer.
 
     Attributes
     ----------
@@ -370,11 +376,15 @@ class RiskGBM(RegressorMixin, BaseEstimator):
             tags.regressor_tags.poor_score = True
         return tags
 
+    def _validate_settings(self, model: str = "RiskGBM") -> None:
+        power = self.tweedie_variance_power
+        if self.objective == "tweedie" and (
+            isinstance(power, bool) or not isinstance(power, Real) or not 1.0 <= power < 2.0
+        ):
+            raise ValueError(f"{model} tweedie_variance_power must be in [1.0, 2.0); got {power!r}")
+        _validate_tree_count(self.n_estimators, setting=f"{model} n_estimators")
+
     def _make_backend(self, *, feature_names=None, categorical_names=(), n_features=None):
-        if self.objective == "tweedie" and not (1.0 <= self.tweedie_variance_power < 2.0):
-            raise ValueError(
-                f"tweedie_variance_power must be in [1.0, 2.0); got {self.tweedie_variance_power}"
-            )
         return LGBMRegressor(
             objective=self.objective,
             tweedie_variance_power=self.tweedie_variance_power,
@@ -442,6 +452,7 @@ class RiskGBM(RegressorMixin, BaseEstimator):
     def fit(
         self, X: pd.DataFrame | ArrayLike, y: ArrayLike, sample_weight: ArrayLike | None = None
     ) -> Self:
+        self._validate_settings()
         _store_fit_meta(self, X)
         X_features, w = _pop_weight(X, self.exposure_col, sample_weight, require_exposure=True)
         y = _validate_target(X_features, y)

@@ -139,6 +139,17 @@ def test_riskgbm_invalid_power_at_fit_after_set_params() -> None:
         gbm.fit(np.arange(20).reshape(-1, 1), np.arange(20, dtype=float))
 
 
+@pytest.mark.parametrize("n_estimators", [0, -1, 1.5, True, "20"])
+def test_riskgbm_invalid_tree_count_at_fit_after_set_params(n_estimators, monkeypatch):
+    def unexpected_backend(*args, **kwargs):
+        pytest.fail("invalid tree counts must be rejected before constructing the backend")
+
+    monkeypatch.setattr("azoic.models.LGBMRegressor", unexpected_backend)
+    model = RiskGBM().set_params(n_estimators=n_estimators)
+    with pytest.raises(ValueError, match="RiskGBM.*n_estimators.*positive integer"):
+        model.fit(np.arange(20).reshape(-1, 1), np.arange(20, dtype=float))
+
+
 def test_riskgbm_monotone_constraints_dict_increasing() -> None:
     df = _df().head(2000)
     X = _features(df)

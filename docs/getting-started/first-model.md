@@ -6,7 +6,7 @@ Excel. The only rating features are **driver age, vehicle age and region**.
 Exposure is a weight; period controls the split; claim amounts and counts are
 outcomes. None of those four columns is a rating feature.
 
-This complete starter targets **Azoic 0.7.2** and works with the checkout.
+This complete starter targets **Azoic 0.8.0** and works with the checkout.
 It creates synthetic data locally and needs no repository, test fixtures,
 Quarto, optional extras or network after installation. It is a learning example,
 not a reviewed production tariff.
@@ -155,6 +155,8 @@ Sparse segments deserve less confidence than exposure-heavy ones.
 
 Predictions and calibration outputs use **raw fitted pure-premium rates**.
 The workbook contains the GLM's `base_rate`, `factors` and `mappings` sheets.
+For continuous predictors it uses `EXP(log_coefficient * value)`. Look up
+categorical factors by level and multiply the combined factors by the base rate.
 `recalibrate=False` deliberately preserves the rates just reviewed. It does
 not select the GBM, refit the GLM or make its portfolio O/P equal to one.
 For explicit training-only recalibration, see [tariff operations](../guide/operations.md).
