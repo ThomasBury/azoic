@@ -4,12 +4,13 @@ Azoic requires Python 3.12 or newer and pandas 3.0 or newer. pandas 2 is no
 longer supported. Use a virtual environment so its compiled `glum` and LightGBM
 dependencies do not conflict with another project.
 
-!!! note "Current release"
+!!! note "Documentation version"
 
     This site and the [first model](first-model.md) target
-    **Azoic 0.7.2**. See the
+    **Azoic 0.8.0**. See the
     [changelog](https://github.com/ThomasBury/azoic/blob/main/CHANGELOG.md) for
-    changes since 0.5.0.
+    changes since 0.5.0. Use the [checkout](#work-from-a-checkout) until
+    0.8.0 is available on PyPI.
 
 ## Tested environments
 
@@ -41,14 +42,15 @@ run the full suite or validate optional integrations on Python 3.14.
 
 ## Install from PyPI
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first.
+Once 0.8.0 is available on PyPI, install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) first.
 These project commands work in a Linux terminal and Windows PowerShell; no shell
 activation is needed. In a new directory:
 
 ```bash
 uv init --python 3.12 my-pricing-project
 cd my-pricing-project
-uv add azoic==0.7.2
+uv add azoic==0.8.0
 uv run python -c "import azoic; print(azoic.__version__)"
 uv run azoic --help
 ```
@@ -56,17 +58,17 @@ uv run azoic --help
 In an existing uv project, run just the last three commands. Then follow the
 [first model](first-model.md); you do not need Git, Quarto or contributor tools.
 With pip, activate a Python 3.12 virtual environment and run
-`python -m pip install azoic==0.7.2`, then `python first_model.py`.
+`python -m pip install azoic==0.8.0`, then `python first_model.py`.
 
 Registry extras use package notation, for example
-`uv add 'azoic[mlops,tune]==0.7.2'` or
-`python -m pip install 'azoic[mlops,tune]==0.7.2'`.
+`uv add 'azoic[mlops,tune]==0.8.0'` or
+`python -m pip install 'azoic[mlops,tune]==0.8.0'`.
 
 ## Upgrade from an earlier release
 
 Keep the original trusted Azoic and dependency environment to use saved
 runs and production bundles from earlier versions. For a new workflow in
-0.7.2, fit and save a fresh run from the original data and configuration.
+0.8.0, fit and save a fresh run from the original data and configuration.
 Repeat final evaluation and production refit separately if needed.
 
 Keep the original category label types when preparing data for scoring.
