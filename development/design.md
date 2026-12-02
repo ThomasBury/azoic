@@ -44,7 +44,7 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
 
 | Rule and units | Current owner and enforcement boundaries | Deliberate exceptions or limits | Runnable evidence (pytest node) |
 | --- | --- | --- | --- |
-| Portfolio outcomes: finite, non-negative amounts/counts; row exposure at least one day; counts and amounts zero together | `data._validate_outcomes` validates aligned 1D vectors for `workflow._validate_portfolio` (ordinary/tuned entry) and `FrequencySeverityModel.fit` | `load_data` checks required columns only. Count/amount consistency applies when counts are configured. Schema, supplied-rate and severity checks stay at their boundaries. | `tests/test_workflow.py::test_run_experiment_rejects_inconsistent_claim_rows`; `tests/test_models.py::test_freq_severity_rejects_invalid_outcomes_before_components` |
+| Portfolio outcomes: numeric, finite, non-negative amounts/counts; row exposure at least one day; counts and amounts zero together | `data._validate_outcomes` validates aligned 1D vectors for `workflow._validate_portfolio` (preflight, ordinary and tuned entry) and `FrequencySeverityModel.fit` | `load_data` checks required columns only. Count/amount consistency applies when counts are configured. Schema, supplied-rate and severity checks stay at their boundaries. | `tests/test_workflow.py::test_run_experiment_rejects_inconsistent_claim_rows`; `tests/test_workflow.py::test_portfolio_rejects_numeric_text_before_fit_or_study`; `tests/test_models.py::test_freq_severity_rejects_invalid_outcomes_before_components` |
 | Exposure versus explicit model weights | `models._pop_weight` strips configured exposure; validates aligned, finite, non-negative, nonzero-total weights in fit/score; applies row floor to popped exposure | Explicit `sample_weight` overrides the column and has no day floor; zero entries are legal with positive total. Prediction can omit exposure. | `tests/test_models.py::test_explicit_sample_weight_is_not_floored`; `tests/test_models.py::test_m34_scoring_weight_contract`; `tests/test_models.py::test_popped_exposure_below_one_day_raises` |
 | Pure-premium rate targets and scores | Workflow divides amount by exposure; model `_validate_target` checks finite, aligned 1D targets; FSM checks supplied rate equals amount/exposure | Aggregated amounts belong in diagnostic inputs, not estimator targets. Direct wrapper target support also depends on backend family. | `tests/test_workflow.py::test_run_records_exact_fit_and_holdout_positions`; `tests/test_models.py::test_freq_severity_fit_rejects_aggregate_or_mismatched_target`; `tests/test_models.py::test_m34_invalid_targets_rejected_before_backend` |
 | Frequency (claims/year), severity (currency/claim), product (currency/year) | `FrequencySeverityModel.fit` clones components; frequency uses count/exposure weighted by exposure; severity filters positive-count rows and uses amount/count weighted by count | Severity claim-count weights are explicit weights, never exposure. Claim-free training cannot fit severity; claim-free holdouts remain evaluable. | `tests/test_models.py::test_freq_severity_severity_fit_is_filtered`; `tests/test_models.py::test_freq_severity_rejects_portfolio_without_severity_observations`; `tests/test_tune.py::test_tuning_completes_with_claim_free_inner_and_outer_holdouts` |
@@ -81,6 +81,10 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   assembly separate. Tuning trials consume split scores without public result
   snapshots, training diagnostics or provenance. Workflow/stability share fixed-power
   Tweedie arithmetic while retaining their warning versus rejection policies.
+- Preflight checks the inner split when tuning is declared. Tuning uses the same
+  split rules and checks all declared tree counts before starting studies.
+  Unusable trial scores are retained as infinite losses. Each model needs a
+  finite completed loss before final refit or outer evaluation.
 
 ### Public results and provenance
 
@@ -88,8 +92,10 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   Root/workflow `Run` and `ModelResult` are identical classes; retain concrete runtime
   `Run.config: ExperimentConfig`. Reporting/logging use postponed `azoic.Run`
   annotations so imports stay light and `get_type_hints` resolves on demand.
-- Constructors store parameters unchanged; validate GBM power/constraints at fit,
-  including after `set_params`. Preserve public sklearn component composition and
+- Constructors store parameters unchanged. Preflight, tuning and GBM fit share
+  the Tweedie power and tree-count checks. Predictor-dependent constraints
+  are checked at fit. Fit checks also apply after `set_params`.
+  Preserve public sklearn component composition and
   its runtime-only distribution smoke. No private override hooks/backend internals
   gain a compatibility promise. Frozen attributes do not make containers deeply immutable.
 - Final assembly snapshots full wrapper/preprocessing constructors with sklearn paths
@@ -125,7 +131,9 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   whose type or value changes during round-trip before opening workbooks.
   Generic distillation transforms remain supported. Preserve destination permission
   bits and replace only after fully saving a sibling temporary workbook. Retain
-  the three-sheet contract.
+  the three-sheet contract. Scoring rule `2` writes continuous `log_coefficient`
+  values and uses `EXP(log_coefficient * value)`. Keep the continuous per-unit
+  multiplier for reference and use typed lookup for categorical factors.
 - Tariff application, native grouping and production's raw-category conversion
   use typed scalar matching. Equivalent Python and NumPy scalars match. Boolean,
   integer, float and string keys are distinct. Raw tariffs reject unseen levels.
@@ -134,10 +142,15 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   aligns incumbent technical rates by unique ID and rejects mixed basis/splits.
   Require a new output directory, complete CSV evidence and explicit candidate scales;
   percentage changes are undefined for every zero incumbent. Never fit/recalibrate
-  while reporting. Selection and rationale are human declarations.
+  while reporting. Omit selection and rationale together to generate pending
+  evidence, or supply both a valid candidate/incumbent label and a nonblank
+  rationale. CSV evidence is independent of the decision. After review, the
+  reviewer records a dated, attributable selection or rejection in `decision.md`
+  with the bundle identity and table references. Preserve the generated evidence.
 - `evaluate_final` evaluates the selected frozen fit without fitting/calibration.
-  Require predeclared disjoint final membership and exact original full-portfolio
-  identity. Portfolio fingerprints cover typed values, indices and categorical
+  Pass the selected saved run, model name and rationale explicitly. Require
+  predeclared disjoint final membership and exact original full-portfolio identity.
+  Portfolio fingerprints cover typed values, indices and categorical
   vocabulary, label dtype and ordering. `refit_production` recovers both
   partitions by recorded ID and order and restores categorical columns only after
   validating typed membership. Both fingerprints must match before scoring or
@@ -152,8 +165,13 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   can evaluate/refit; workbook delivery requires an exportable log-link GLM. Test
   exact/neighboring boundaries, known levels, missing/unseen and nonfinite cases,
   and rate versus period-cost units. Agreement probes use fitted preprocessing
-  directly and workbook mapping descriptions are formatted once. Synthetic/Python
-  agreement is not downstream engine or deployment evidence.
+  directly and workbook mapping descriptions are formatted once. Reopen the
+  staged workbook with typed cells, verify its mappings and compare rates from
+  its serialized base and factors against the frozen scorer on every accepted
+  probe (`rtol=1e-12`, `atol=0`). A mismatch discards staging before delivery.
+  The workbook and JSON use the same log coefficients, with recorded calibration
+  already in the base. Receiving-engine agreement and deployment require
+  downstream evidence.
 
 ## Documentation, tutorial and packaged skills
 

@@ -42,6 +42,12 @@ Unknown fields are rejected: use `claim_count`, not `claim_count_col`, in `spec`
 `check_experiment(config, df=development)` or
 `azoic check --config development.yaml` checks portfolio outcomes, record IDs,
 explicit predictors, split feasibility and model/preprocessor construction.
+Exposure, claim amounts and claim counts must contain numeric values.
+Outcome errors identify the affected column, the invalid row count and up
+to five zero-based row positions.
+The check also validates GBM Tweedie power and tree counts. When the config
+declares `tuning`, it checks all declared tree-count settings and verifies
+that the outer training rows can be split again using the configured rules.
 It returns/prints a summary with counts, features, development evidence label,
 fingerprint and portfolio assumptions. It never fits, repairs, drops rows,
 applies caps or writes files. Fit-time predictor/mapping rules and backend
@@ -174,7 +180,7 @@ and a conflicting non-null value raises `ValueError`.
 | `num_leaves` | `31` | Maximum leaves per tree |
 | `max_depth` | `-1` | No explicit depth limit |
 | `learning_rate` | `0.1` | Shrinkage rate |
-| `n_estimators` | `100` | Number of trees |
+| `n_estimators` | `100` | Number of trees, a positive integer |
 | `min_child_samples` | `20` | Minimum rows in a leaf |
 | `subsample` | `1.0` | Row fraction per tree |
 | `subsample_freq` | `0` | Subsampling frequency; zero disables it |
@@ -282,6 +288,10 @@ spaces, empty choices, invalid distributions, and extra fields fail validation.
 The fixed identity, routing, and seed parameters `family`, `link`,
 `objective`, `tweedie_power`, `tweedie_variance_power`, `exposure_col`,
 and `random_state` cannot appear in a search space.
+For GBM, `n_estimators` must be a positive integer in the base model and throughout
+any custom search space. Use an integer range with positive bounds or categorical
+choices that are all positive integers. A GBM with the Tweedie objective needs
+`1.0 <= tweedie_variance_power < 2.0`.
 
 Explicit Python `n_trials=` and `calibration_penalty=` arguments have highest
 precedence. CLI `--trials` and `--calibration-penalty` supply those explicit
@@ -304,7 +314,7 @@ Three independent seeds control an experiment; set each where it belongs.
 
 | Seed | Default | Scope |
 |---|---|---|
-| `ExperimentConfig.random_state` | `42` | Outer split permutation only |
+| `ExperimentConfig.random_state` | `42` | Random outer split and random inner split during tuning |
 | Model `random_state` parameter | Backend default (unset) | Estimator fitting; a per-model constructor parameter, never tunable |
 | `tune_experiment(random_state=)` | `42` | Optuna sampler; model index `i` samples with `TPESampler(seed=random_state + i)` |
 
@@ -313,6 +323,12 @@ Three independent seeds control an experiment; set each where it belongs.
     Tuning creates an inner split of outer training data. The selected candidate
     is refit on all outer training rows, and the outer test is evaluated once.
     Custom search spaces do not change this leakage boundary.
+
+Tuning verifies the GBM settings and the inner split before starting any study.
+Unusable scores are recorded as infinite losses. Each model needs a completed
+trial with a finite loss. Tuning selects the lowest such loss for each model and
+stops before the final refit or outer evaluation if any model has none.
+Backend and predictor checks still run during fitting.
 
 ## Protected-group audit outputs
 
@@ -415,8 +431,9 @@ models:
 | `azoic profile` | `--data`, `--target`, `--exposure` | `--claim-count`, `--time-col`, `--out` | Screening table to stdout or CSV; `--data` preserves local paths and `s3://` URI strings |
 | `azoic fit` | `--config` | `--save-run`, `--out`, `--quiet` | Trains; Markdown model card and optional fitted pickle |
 | `azoic compare` | Config paths **or** repeated `--run` | `--out` | Config paths train; saved runs reuse diagnostics without fitting; stdout or CSV |
-| `azoic report` | `--run` | `--out`; review: `--review`, repeated `--run`, `--data`, `--incumbent`, `--incumbent-rate`, `--selected`, `--rationale`, `--segment`, `--limitation` | Saved card; review mode writes a new Markdown/CSV/plot directory from original development data without fitting/recalibration |
-| `azoic predict` | `--run`, `--model`, `--data`, `--out` | None | CSV of pure-premium `predicted_rate`, with declared ID, in input order; never fits |
+| `azoic report` | `--run` | `--out` | Saved model card |
+| `azoic report --review` | `--run` (repeatable), `--out`, `--data`, `--incumbent`, `--incumbent-rate` | `--selected` with `--rationale`, `--segment`, `--limitation` | Markdown, CSVs and plots from original development data without fitting or recalibrating |
+| `azoic predict` | `--run`, `--model`, `--data`, `--out` | None | CSV of finite, nonnegative pure-premium `predicted_rate`, with declared ID, in input order; never fits |
 | `azoic tune` | `--config` | `--trials` (YAML or 20), `--calibration-penalty` (YAML or 1.0), `--save-run`, `--best-config`, `--out`, `--quiet` | Trains; selected params/config, card and optional fitted pickle |
 | `azoic export-tariff` | Exactly one of `--config` or `--run`, plus `--model`, `--out` | `--distill` (config only), `--data` (saved recalibration), `--recalibrate/--no-recalibrate` | Three-sheet xlsx; saved GLM route never fits |
 
@@ -444,14 +461,18 @@ it is also included in the saved run. Executing that YAML trains a new fit.
 
 `report --review` requires `--out` (a new directory), `--data` (original
 fingerprinted development Parquet), `--incumbent` (ID/rate Parquet),
-`--incumbent-rate`, `--selected` and `--rationale`. Each repeated `--run` must
-have a unique file stem; labels are `stem/model`. The selected label may be
-`incumbent`. Repeat `--segment` for raw segment columns and `--limitation` for
-author-declared limitations. Review-mode file read/write failures are reported
-as CLI errors. All runs and incumbent rates must match development
+`--incumbent-rate`. Each `--run` file must have a unique stem. Omit
+`--selected` and `--rationale` to generate the evidence with **Decision pending**.
+If you supply a decision, give a valid `stem/model` label or `incumbent` as
+`--selected` and a nonblank `--rationale`. The two options must be supplied
+together. Repeat `--segment` for raw segment columns and `--limitation` for
+author-declared limitations. The CLI reports file read and write failures.
+All runs and incumbent rates must match development
 ID membership and basis; report-time fitting/recalibration never occurs. See the
 [review recipe](../guide/operations.md#prepare-a-tariff-review-with-an-incumbent)
-for scales, full-table contents and zero-incumbent interpretation.
+for scales, full-table contents and zero-incumbent interpretation. The reviewer
+can [record a decision](../guide/operations.md#record-the-review-decision) in
+`decision.md` alongside the existing report and evidence.
 
 ## In-memory Python input
 

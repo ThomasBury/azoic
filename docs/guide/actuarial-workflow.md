@@ -111,9 +111,11 @@ development, caps or data repair. Unspecified assumptions remain unrecorded.
 
 `check_experiment` and `azoic check --config development.yaml` require a nonempty
 explicit predictor list. They check existing portfolio, column-role and split
-rules plus estimator/preprocessor construction without fitting or writing.
-Backend convergence, fit-time predictor validation and learned mapping behavior
-still require fitting; a successful check is not model acceptance.
+rules, GBM parameters and estimator/preprocessor construction without fitting or
+writing. When tuning is declared, the check also validates tree-count search
+spaces and applies the configured split to the outer training rows.
+Backend convergence, predictor validation and learned mapping behavior
+still require fitting. See the [preflight checks](../reference/configuration-cli.md#read-only-development-check).
 
 ## Read each diagnostic for its own question
 

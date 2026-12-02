@@ -378,26 +378,53 @@ def test_saved_evaluation_refit_and_handoff_fresh_process(journey, tmp_path):
         )
 
 
-def test_failed_handoff_preserves_previous_and_cleans_staging(journey, tmp_path, monkeypatch):
-    import azoic.tariff
+@pytest.mark.parametrize("problem", ["save", "mappings", "rate"])
+def test_failed_handoff_preserves_previous_and_cleans_staging(
+    journey, tmp_path, monkeypatch, problem
+):
+    from openpyxl import load_workbook
+
+    from azoic import tariff
 
     full, _, _, _, _ = journey
     run, models = evaluated(journey)
     production, fitted = refit_production(run, models, df=full, rationale="Approved")
 
-    def fail(*args, **kwargs):
-        raise OSError("save failed")
+    cases = pd.DataFrame({"driver_age": [25.0], "region": ["urban"]})
+    units = {"driver_age": "years", "region": "category"}
+    earlier = tmp_path / "earlier"
+    export_production(production, fitted, cases=cases, feature_units=units, out=earlier)
+    before = {path.name: path.read_bytes() for path in earlier.iterdir()}
+    write_workbook = tariff._write_tariff_workbook
 
-    monkeypatch.setattr(azoic.tariff, "export_tariff", fail)
-    with pytest.raises(OSError, match="save failed"):
+    def damage_workbook(path, sheets):
+        if problem == "save":
+            raise OSError("save failed")
+        write_workbook(path, sheets)
+        workbook = load_workbook(path)
+        if problem == "mappings":
+            sheet = workbook["mappings"]
+            column = next(cell.column for cell in sheet[1] if cell.value == "mapping")
+            row = next(row for row in sheet.iter_rows(min_row=2) if row[1].value == "binned")
+            row[column - 1].value = "altered edges"
+        else:
+            workbook["base_rate"]["A2"].value *= 1.01
+        workbook.save(path)
+        workbook.close()
+        return path
+
+    monkeypatch.setattr(tariff, "_write_tariff_workbook", damage_workbook)
+    error, message = {
+        "save": (OSError, "save failed"),
+        "mappings": (ValueError, "workbook mappings row .* changed"),
+        "rate": (ValueError, "workbook rate disagrees for case 'synthetic-0'"),
+    }[problem]
+    with pytest.raises(error, match=message):
         export_production(
-            production,
-            fitted,
-            cases=pd.DataFrame({"driver_age": [25.0], "region": ["urban"]}),
-            feature_units={"driver_age": "years", "region": "category"},
-            out=tmp_path / "bundle",
+            production, fitted, cases=cases, feature_units=units, out=tmp_path / "bundle"
         )
-    assert not list(tmp_path.iterdir())
+    assert list(tmp_path.iterdir()) == [earlier]
+    assert {path.name: path.read_bytes() for path in earlier.iterdir()} == before
 
 
 @pytest.mark.parametrize("kind", ["glm", "gbm", "frequency_severity"])
@@ -613,11 +640,17 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
             model="glm",
             df=development,
             replacements=[
-                {"feature": "region", "level": "unseen", "factor": 1.3, "reason": "Review"}
+                {"feature": "region", "level": "unseen", "factor": 1.3, "reason": "Review"},
+                {
+                    "feature": numeric_feature,
+                    "level": "_per_unit",
+                    "factor": np.exp(3.183e-9),
+                    "reason": "Review continuous effect",
+                },
             ],
         )
         journey = (full, development, final, original, candidates)
-        cases = cases.assign(region=[1.0, np.nan], **{numeric_feature: [4.1, 9.2]})
+        cases = cases.assign(region=[1.0, np.nan], **{numeric_feature: [4.1, 100_000_000.0]})
         units[numeric_feature] = "years"
     run, models = evaluated(journey)
     production, fitted = refit_production(run, models, df=full, rationale="Approved")
@@ -630,6 +663,9 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
         return workbook_parts(estimator)
 
     monkeypatch.setattr(tariff, "_workbook_parts", describe_mappings)
+    monkeypatch.setattr(tariff, "recalibrate_for_total", reject)
+    for cls in (RiskGLM, AutoBinner, AutoGrouper):
+        monkeypatch.setattr(cls, "fit", reject)
     path = export_production(
         production,
         fitted,
@@ -649,7 +685,20 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
         assert outcomes[f"{numeric_feature}-nonfinite"] == "reject"
     sheets = pd.read_excel(path.parent / "tariff.xlsx", sheet_name=None)
     factors, mappings = sheets["factors"], sheets["mappings"]
-    base = sheets["base_rate"].base_rate.iloc[0]
+    base_row = sheets["base_rate"].iloc[0]
+    base = base_row.base_rate
+    assert base_row.scoring_rule_version == spec["workbook_scoring_rule_version"] == 2
+    if revised:
+        assert base_row.recalibrated
+        assert base_row.calibration_multiplier == pytest.approx(spec["calibration"]["multiplier"])
+        assert spec["calibration"]["multiplier"] != pytest.approx(1.0)
+        assert spec["numeric_terms"] == [
+            {"feature": numeric_feature, "log_coefficient": np.log(np.exp(3.183e-9))}
+        ]
+        log_coefficient = factors.loc[factors.feature == numeric_feature, "log_coefficient"].item()
+        assert log_coefficient == pytest.approx(
+            spec["numeric_terms"][0]["log_coefficient"], rel=1e-15, abs=0
+        )
     bins = mappings.query("role == 'binned'").iloc[0]
     groups = mappings.query("role == 'grouped'").iloc[0]
     edges = [float(edge) for edge in str(bins.mapping).split(", ")]
@@ -686,7 +735,7 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
             value = values[numeric_feature]
             if value is None or not np.isfinite(value):
                 raise ValueError("missing/nonfinite numeric")
-            result *= workbook_factors[numeric_feature, "_per_unit"] ** value
+            result *= np.exp(log_coefficient * value)
         return result
 
     def score_specification(values):
@@ -745,8 +794,10 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
             with pytest.raises(ValueError):
                 score_specification(values)
         else:
-            assert score_workbook(values) == pytest.approx(case["expected_rate"], rel=1e-12)
-            assert score_specification(values) == pytest.approx(case["expected_rate"], rel=1e-12)
+            assert score_workbook(values) == pytest.approx(case["expected_rate"], rel=1e-12, abs=0)
+            assert score_specification(values) == pytest.approx(
+                case["expected_rate"], rel=1e-12, abs=0
+            )
 
     script = [sys.executable, str(path.parent / "score.py")]
     result = subprocess.run(script, capture_output=True, text=True)

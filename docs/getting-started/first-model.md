@@ -155,6 +155,8 @@ Sparse segments deserve less confidence than exposure-heavy ones.
 
 Predictions and calibration outputs use **raw fitted pure-premium rates**.
 The workbook contains the GLM's `base_rate`, `factors` and `mappings` sheets.
+For continuous predictors it uses `EXP(log_coefficient * value)`. Look up
+categorical factors by level and multiply the combined factors by the base rate.
 `recalibrate=False` deliberately preserves the rates just reviewed. It does
 not select the GBM, refit the GLM or make its portfolio O/P equal to one.
 For explicit training-only recalibration, see [tariff operations](../guide/operations.md).
