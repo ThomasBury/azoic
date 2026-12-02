@@ -81,7 +81,7 @@ proceed when a pricing actuary is available.
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
 | External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after M65. Deployment and rollback are downstream responsibilities. |
-| Installed distribution and real-data tutorial | The local M65 wheel passed the starter and distribution smokes with existing dependencies. The scoring chapter cells passed on cached freMTPL2 data. Quarto rendering remains pending. |
+| Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -188,7 +188,25 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M68 review decisions — 2026-12-02
+## Latest checkpoint — 0.8.0 preparation — 2026-12-02
+
+The PR branch includes M65–M68 and is based on the 0.7.2 merge. Package,
+lockfile and bundled skill versions match 0.8.0. The changelog records the
+workbook scoring-rule migration.
+
+Locked sync, Ruff, Ty, strict docs and `git diff --check` passed. The first
+full pytest run passed 1,581 tests with four skips and two expected failures.
+Its remaining saved-run subprocess timed out at 60 seconds during concurrent
+local validation, then passed in a focused rerun. Fresh runtime-only wheel and
+sdist installs passed the distribution smokes. The installed wheel passed the
+documented starter, and all 24 scoring chapter cells rendered to HTML with
+cached freMTPL2 data.
+
+Next action is PR review and CI on the 0.8.0 branch. M62 practitioner
+observations and the receiving-engine pilot still require participants and
+access as recorded above.
+
+## Previous checkpoint — M68 review decisions — 2026-12-02
 
 The API and CLI now generate a pending review without selection arguments and
 reject incomplete decisions. Pending reports include one-way plots for every

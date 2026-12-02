@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - Excel tariff scoring rule `2` exports continuous log coefficients. Regenerate
   workbooks with continuous features and update templates that exponentiate

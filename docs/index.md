@@ -9,9 +9,9 @@ Azoic is a scikit-learn-compatible toolkit for non-life technical tariff and
 pure-premium modelling. It keeps exposure weighting, actuarial diagnostics,
 reproducible comparisons, and multiplicative tariff export explicit.
 
-!!! note "Current release"
+!!! note "Documentation version"
 
-    This site describes Azoic 0.7.2. See the
+    This site describes Azoic 0.8.0. See the
     [changelog](https://github.com/ThomasBury/azoic/blob/main/CHANGELOG.md) for
     changes since 0.5.0.
 
