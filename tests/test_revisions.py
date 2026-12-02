@@ -316,7 +316,7 @@ def test_revision_calibration_saved_scoring_and_workbook_match(candidate, tmp_pa
     workbook["base_rate"] = sheets["base_rate"].base_rate.iloc[0]
     for row in sheets["factors"].itertuples():
         if row.feature in workbook["numeric"]:
-            workbook["numeric"][row.feature] = np.log(row.multiplicative_factor)
+            workbook["numeric"][row.feature] = row.log_coefficient
         else:
             workbook["categorical"][row.feature][row.level] = row.multiplicative_factor
     transformed = revised.source[:-1].transform(frame[run.feature_names])

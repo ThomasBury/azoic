@@ -625,7 +625,7 @@ def test_export_tariff_recalibrated_reproduces_portfolio_total(tmp_path: Path) -
     for _, r in factors.iterrows():
         feat, lvl, f = r["feature"], r["level"], float(r["multiplicative_factor"])
         if lvl == "_per_unit":
-            numeric[feat] = float(np.log(f))
+            numeric[feat] = float(r["log_coefficient"])
         else:
             categorical.setdefault(feat, {})[lvl] = f
     tariff = {
@@ -641,6 +641,26 @@ def test_export_tariff_recalibrated_reproduces_portfolio_total(tmp_path: Path) -
     exp = df["exposure"].to_numpy(float)
     cam = df["claim_amount"].to_numpy(float)
     assert (rate * exp).sum() == pytest.approx(cam.sum(), rel=1e-6)
+
+
+def test_reopened_workbook_prices_large_continuous_input(tmp_path):
+    X = pd.DataFrame({"insured_cents": np.linspace(1e7, 1e8, 20)})
+    glm = RiskGLM(family="poisson", link="log").fit(X, np.linspace(1e5, 1.4e5, len(X)))
+    glm.backend_.intercept_ = np.log(100_000.0)
+    glm.backend_.coef_[0] = 3.183e-9
+
+    path = export_tariff(glm, tmp_path / "tariff.xlsx", recalibrate=False)
+    sheets = pd.read_excel(path, sheet_name=None)
+    base_row = sheets["base_rate"].iloc[0]
+    assert base_row.scoring_rule_version == 2
+    term = sheets["factors"].iloc[0]
+    probe = X.iloc[[-1]]
+    value = probe.insured_cents.iloc[0]
+    assert term.application == "EXP(log_coefficient * value)"
+    factor = np.exp(term.log_coefficient * value)
+    np.testing.assert_allclose(
+        [base_row.base_rate * factor], glm.predict(probe), rtol=1e-12, atol=0
+    )
 
 
 def test_export_tariff_no_recalibrate_stays_structural(tmp_path: Path) -> None:
@@ -1031,7 +1051,7 @@ def test_export_supported_pipeline_has_independent_workbook_prices(tmp_path, rec
     prices = np.full(len(probe), float(sheets["base_rate"].loc[0, "base_rate"]))
     for row in factors.itertuples():
         if row.feature == "x":
-            prices *= row.multiplicative_factor ** probe["x"].to_numpy()
+            prices *= np.exp(row.log_coefficient * probe["x"].to_numpy())
         else:
             levels = (
                 age_levels

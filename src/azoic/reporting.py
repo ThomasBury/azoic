@@ -337,6 +337,19 @@ def _review_metrics(amount, rate, exposure):
     }
 
 
+def _review_period_positions(periods: pd.Series, positions: np.ndarray) -> tuple[np.ndarray, ...]:
+    # Match calibration_table's label normalization and sorted, observed groups.
+    labels = (
+        periods.array
+        if isinstance(periods.dtype, pd.CategoricalDtype) and periods.dtype.ordered
+        else np.asarray(periods)
+    )
+    grouped = pd.DataFrame({"period": labels, "position": positions}).groupby(
+        "period", observed=True, dropna=False
+    )["position"]
+    return tuple(rows.to_numpy() for _, rows in grouped)
+
+
 def _review_changes(snapshots, keys):
     rows = []
     baseline = next(iter(snapshots))
@@ -364,17 +377,19 @@ def tariff_review(
     incumbent: pd.DataFrame,
     incumbent_rate: str,
     out: str | Path,
-    selected: str,
-    rationale: str,
+    selected: str | None = None,
+    rationale: str | None = None,
     limitations: Iterable[str] = (),
     segments: Iterable[str] = (),
 ) -> Path:
     """Write a development tariff review to a new directory; return ``review.md``.
 
     ``runs`` maps unique aliases to the (Run, fitted-estimator dictionary) pairs
-    returned by run_experiment/load_run/revise_run. Candidate labels are
-    ``alias/model``; ``selected`` must be one of these or ``incumbent``. Supply
-    already recalibrated/revised artifacts: reporting never fits or recalibrates.
+    returned by run_experiment/load_run/revise_run. Omit both ``selected`` and
+    ``rationale`` for a pending decision. If supplied, ``selected`` must be an
+    ``alias/model`` label or ``incumbent`` and ``rationale`` must be nonblank.
+    Supply already recalibrated/revised artifacts: reporting never fits or
+    recalibrates.
 
     All runs must have the same fingerprint, portfolio basis, recorded unique IDs
     and training/validation membership. ``df`` is the original development frame
@@ -398,8 +413,12 @@ def tariff_review(
     from azoic.tariff import RevisedTariff, _factors_frame, _workbook_parts, extract_tariff
     from azoic.workflow import _data_fingerprint, _validate_candidates, _validate_portfolio
 
-    if not runs or not rationale.strip():
-        raise ValueError("review requires candidates and a nonempty selection rationale")
+    if not runs:
+        raise ValueError("review requires candidates")
+    if (selected is None) != (rationale is None):
+        raise ValueError("selected and rationale must be supplied together")
+    if rationale is not None and not rationale.strip():
+        raise ValueError("review requires a nonblank rationale when selected is supplied")
     out = Path(out)
     if out.exists():
         raise FileExistsError(f"review output already exists: {out}")
@@ -446,12 +465,12 @@ def tariff_review(
     segments = list(dict.fromkeys([*segments, *spec.protected_cols]))
     if any(column not in df for column in segments):
         raise ValueError("review segments must name columns in the development frame")
-    if spec.time_col is not None:
-        periods = df[spec.time_col]
-        if periods.isna().any() or (
-            pd.api.types.is_numeric_dtype(periods) and not np.isfinite(periods).all()
-        ):
-            raise ValueError("review time column must contain finite, nonmissing periods")
+    periods = df[spec.time_col] if spec.time_col is not None else None
+    if periods is not None and (
+        periods.isna().any()
+        or (pd.api.types.is_numeric_dtype(periods) and not np.isfinite(periods).all())
+    ):
+        raise ValueError("review time column must contain finite, nonmissing periods")
     basis = spec.model_dump(exclude={"excluded_cols"})
     candidates = {}
     metadata, mapping_frames, factor_frames, revisions = [], [], [], []
@@ -475,11 +494,14 @@ def tariff_review(
         if not run.models:
             raise ValueError("review requires at least one model per run")
         _validate_candidates(run, estimators)
+    labels = [f"{alias}/{name}" for alias, (_, estimators) in runs.items() for name in estimators]
+    if len(set(labels)) != len(labels):
+        raise ValueError("review candidate labels must be unique")
+    if selected is not None and selected not in ("incumbent", *labels):
+        raise ValueError(f"selected must be incumbent or one of {labels}")
     for alias, (run, estimators) in runs.items():
         for name, estimator in estimators.items():
             label = f"{alias}/{name}"
-            if label in candidates:
-                raise ValueError("review candidate labels must be unique")
             rate = np.asarray(estimator.predict(df[list(estimator.feature_names_in_)]), dtype=float)
             if rate.shape != (len(df),) or not np.isfinite(rate).all() or (rate < 0).any():
                 raise ValueError(
@@ -551,8 +573,6 @@ def tariff_review(
                     "revision": repr(revision),
                 }
             )
-    if selected not in {"incumbent", *candidates}:
-        raise ValueError(f"selected must be incumbent or one of {list(candidates)}")
     exposure = df[spec.exposure].to_numpy(dtype=float)
     amount = df[spec.target].to_numpy(dtype=float)
     count = df[spec.claim_count].to_numpy(dtype=float) if spec.claim_count else None
@@ -562,6 +582,19 @@ def tariff_review(
         raise ValueError("review portfolio totals must be finite")
     partition = np.full(len(df), "training", dtype=object)
     partition[list(valid)] = "validation"
+    splits = {
+        "development": np.arange(len(df)),
+        "training": np.asarray(train),
+        "validation": np.asarray(valid),
+    }
+    period_positions = (
+        {
+            split: _review_period_positions(periods.iloc[positions], positions)
+            for split, positions in splits.items()
+        }
+        if periods is not None
+        else {}
+    )
     records, totals, calibration, segment_tables, temporal, distribution = [], [], [], [], [], []
     plots = []
     for label, rate in {"incumbent": incumbent_values, **candidates}.items():
@@ -593,11 +626,7 @@ def tariff_review(
             }
         )
         records.append(record)
-        for split, positions in (
-            ("development", np.arange(len(df))),
-            ("training", np.asarray(train)),
-            ("validation", np.asarray(valid)),
-        ):
+        for split, positions in splits.items():
             a, r, e = amount[positions], rate[positions], exposure[positions]
             totals.append(
                 {
@@ -665,30 +694,25 @@ def tariff_review(
                 segment_tables.append(
                     table.assign(candidate=label, partition=split, feature=column)
                 )
-            if spec.time_col is not None:
+            if periods is not None:
                 table = calibration_table(
                     a,
                     r,
                     e,
-                    groups=df.iloc[positions][spec.time_col],
+                    groups=periods.iloc[positions],
                     claim_count=count[positions] if count is not None else None,
                 )
                 table = table.rename(columns={"group": "period"})
-                period_values = df.iloc[positions][spec.time_col].to_numpy()
                 scores = [
-                    _review_metrics(
-                        a[period_values == period],
-                        r[period_values == period],
-                        e[period_values == period],
-                    )
-                    for period in table.period
+                    _review_metrics(amount[rows], rate[rows], exposure[rows])
+                    for rows in period_positions[split]
                 ]
                 temporal.append(
                     pd.concat(
                         [table, pd.DataFrame(scores).drop(columns="o_p_ratio")], axis=1
                     ).assign(candidate=label, partition=split)
                 )
-        v = np.asarray(valid)
+        v = splits["validation"]
         table = calibration_table(
             amount[v], rate[v], exposure[v], claim_count=count[v] if count is not None else None
         )
@@ -740,16 +764,24 @@ def tariff_review(
             "level_type",
             "multiplicative_factor",
             "application",
+            "log_coefficient",
         ]
     )
+    if rationale is None:
+        decision = [
+            "**Decision pending**",
+            "",
+            "After reviewing the evidence, record your decision in `decision.md` "
+            "in this directory.",
+        ]
+    else:
+        decision = [f"Selected: **{selected}**", "", rationale]
     lines = [
         "# Azoic tariff review",
         "",
         "## Decision",
         "",
-        f"Selected: **{selected}**",
-        "",
-        rationale,
+        *decision,
         "",
         "## Scope and interpretation",
         "",
@@ -865,15 +897,16 @@ def tariff_review(
                     "",
                 ]
             )
-        for i, column in enumerate(segments):
-            table = tables["segments"]
-            table = table[
-                (table.candidate == selected)
-                & (table.partition == "validation")
-                & (table.feature == column)
+        segment_labels = ("incumbent", *candidates) if selected is None else (selected,)
+        segment_plots = ((label, column) for label in segment_labels for column in segments)
+        segment_table = tables["segments"]
+        validation = segment_table[segment_table.partition == "validation"]
+        for i, (label, column) in enumerate(segment_plots):
+            table = validation[
+                (validation.candidate == label) & (validation.feature == column)
             ].copy()
             table["level_label"] = table.level.map(str)
-            ax = plot_one_way(table, label=selected, title=f"{selected}: {column}")
+            ax = plot_one_way(table, label=label, title=f"{label}: {column}")
             try:
                 assert isinstance(ax.figure, Figure)
                 ax.figure.savefig(staging / f"segment-{i}.png", bbox_inches="tight")
@@ -883,7 +916,7 @@ def tariff_review(
                 [
                     (
                         f"![Observed and predicted annual pure premium by "
-                        f"{column}, selected candidate](segment-{i}.png)"
+                        f"{column}: {label}](segment-{i}.png)"
                     ),
                     "",
                 ]

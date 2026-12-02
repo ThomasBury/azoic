@@ -47,12 +47,18 @@ with TemporaryDirectory() as directory:
         sheets = pd.read_excel("first-model-tariff.xlsx", sheet_name=None)
         assert list(sheets) == ["base_rate", "factors", "mappings"]
         assert not sheets["base_rate"].iloc[0]["recalibrated"]
-        rate = np.full(len(validation), sheets["base_rate"].iloc[0]["base_rate"])
+        base = sheets["base_rate"].iloc[0]
+        rule = base.get("scoring_rule_version", 1)
+        assert rule in {1, 2}
+        rate = np.full(len(validation), base["base_rate"])
         for feature, factors in sheets["factors"].groupby("feature"):
             (application,) = factors["application"].unique()
             if application == "raise_factor ** value":
-                assert len(factors) == 1
+                assert rule == 1 and len(factors) == 1
                 rate *= factors.iloc[0]["multiplicative_factor"] ** validation[feature].to_numpy()
+            elif application == "EXP(log_coefficient * value)":
+                assert rule == 2 and len(factors) == 1
+                rate *= np.exp(factors.iloc[0]["log_coefficient"] * validation[feature].to_numpy())
             else:
                 assert application == "multiply_by_factor_matching_level"
                 levels = factors.set_index("level")["multiplicative_factor"]

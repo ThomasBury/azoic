@@ -14,11 +14,11 @@ applies it back to data; ``export_tariff`` writes a 3-sheet xlsx.
 The workbook contract has three sheets:
     * ``base_rate``        -- one row with the multiplicative base (intercept
       folded with reference-level factors) plus the GLM family / link and the
-      recalibration flag. When ``(X, y, exposure_col)`` and
+      recalibration flag and scoring-rule version. When ``(X, y, exposure_col)`` and
       ``recalibrate=True`` are given, the base is shifted so the tariff
       reproduces the observed portfolio total claim amount.
     * ``factors``          -- one row per (feature, level). Numeric features
-      carry a single ``_per_unit`` row (apply as ``factor ** value``);
+      carry a single ``_per_unit`` row (apply as ``EXP(log_coefficient * value)``);
       categorical features carry one row per level (apply as the matching
       factor, reference level = ``1.0``).
     * ``mappings``         -- self-documenting feature encoding the GLM saw
@@ -48,7 +48,7 @@ import azoic
 from azoic.data import EXPOSURE_FLOOR
 from azoic.metrics import mean_tweedie_deviance
 from azoic.models import RiskGBM, RiskGLM
-from azoic.preprocessing import AutoBinner, AutoGrouper, _category_codes
+from azoic.preprocessing import AutoBinner, AutoGrouper, _category_codes, _category_key
 
 __all__ = [
     "export_production",
@@ -60,6 +60,9 @@ __all__ = [
     "apply_tariff",
     "recalibrate_for_total",
 ]
+
+_WORKBOOK_SCORING_RULE_VERSION = 2
+_CONTINUOUS_APPLICATION = "EXP(log_coefficient * value)"
 
 
 def distill_gbm(
@@ -347,7 +350,8 @@ def _factors_frame(tariff: dict) -> pd.DataFrame:
                 "multiplicative_factor": float(
                     _positive_exp(coef, f"export_tariff: per-unit factor {feat!r}")
                 ),
-                "application": "raise_factor ** value",
+                "application": _CONTINUOUS_APPLICATION,
+                "log_coefficient": coef,
             }
         )
     for feat, lvl_factors in tariff["categorical"].items():
@@ -364,7 +368,9 @@ def _factors_frame(tariff: dict) -> pd.DataFrame:
             )
     return pd.DataFrame(
         rows,
-        columns=pd.Index(["feature", "level", "multiplicative_factor", "application"]),
+        columns=pd.Index(
+            ["feature", "level", "multiplicative_factor", "application", "log_coefficient"]
+        ),
     ).assign(level=pd.Series([row["level"] for row in rows], dtype=object))
 
 
@@ -720,6 +726,8 @@ def export_tariff(
     Base and factors must be representable as finite floats (strictly positive
     except for a zero-total recalibrated base). User text is written as literal
     Excel strings; numeric and boolean level labels retain their types.
+    Scoring rule 2 uses the exported log coefficient for continuous features.
+    The per-unit multiplier is retained for reference.
 
     Pipeline preprocessing is limited to native ``AutoBinner`` / ``AutoGrouper``
     steps, workflow column removal, ``None`` and ``"passthrough"``. Other
@@ -746,7 +754,6 @@ def export_tariff(
         )
 
     source = revised.source if revised is not None else glm
-    distillation_metrics = getattr(source, "distillation_metrics_", None)
     glm, upstream_mappings = _workbook_parts(source)
     transformed_X = _tariff_features(source, X) if X is not None else None
     if not isinstance(glm, RiskGLM):
@@ -769,6 +776,12 @@ def export_tariff(
         )
         recalibrated = True
 
+    sheets = _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated)
+    return _write_tariff_workbook(Path(path), sheets)
+
+
+def _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated):
+    distillation_metrics = getattr(source, "distillation_metrics_", None)
     backend = glm.backend_
     base_row = {
         "base_rate": float(tariff["base_rate"]),
@@ -776,6 +789,7 @@ def export_tariff(
         "link": str(getattr(backend, "link", "")),
         "intercept_": float(backend.intercept_),
         "recalibrated": bool(recalibrated),
+        "scoring_rule_version": _WORKBOOK_SCORING_RULE_VERSION,
     }
     if revised is not None:
         base_row.update(
@@ -817,10 +831,12 @@ def export_tariff(
     mapping_sheet = tariff["mapping"]
     if not upstream_mappings.empty:
         mapping_sheet = pd.concat([mapping_sheet, upstream_mappings], ignore_index=True)
-    sheets = {"base_rate": base_sheet, "factors": factors_sheet, "mappings": mapping_sheet}
+    return {"base_rate": base_sheet, "factors": factors_sheet, "mappings": mapping_sheet}
+
+
+def _write_tariff_workbook(p: Path, sheets: dict[str, pd.DataFrame]) -> Path:
     _validate_workbook_cells(sheets)
 
-    p = Path(path)
     with NamedTemporaryFile(
         dir=p.parent, prefix=f".{p.stem}-", suffix=p.suffix, delete=False
     ) as temporary_file:
@@ -845,6 +861,87 @@ def export_tariff(
     return p
 
 
+def _read_workbook_tariff(path: Path, sheets: dict[str, pd.DataFrame]) -> dict:
+    from openpyxl import load_workbook
+
+    def read_rows(workbook, name):
+        worksheet_rows = workbook[name].iter_rows()
+        header = next(worksheet_rows, ())
+        rows = list(worksheet_rows)
+        if (
+            tuple(cell.value for cell in header) != tuple(sheets[name].columns)
+            or len(rows) != len(sheets[name])
+            or any(cell.data_type in {"f", "e"} for row in chain([header], rows) for cell in row)
+        ):
+            raise ValueError(f"production workbook {name!r} layout changed on readback")
+        # An empty literal string is an inline-string cell with no value.
+        return [
+            tuple(
+                "" if cell.data_type == "inlineStr" and cell.value is None else cell.value
+                for cell in row
+            )
+            for row in rows
+        ]
+
+    with path.open("rb") as stream:
+        workbook = load_workbook(stream, read_only=True)
+        try:
+            if workbook.sheetnames != list(sheets):
+                raise ValueError("production workbook sheet names changed on readback")
+            (base_row,) = read_rows(workbook, "base_rate")
+            factor_rows = read_rows(workbook, "factors")
+            mappings = read_rows(workbook, "mappings")
+        finally:
+            workbook.close()
+
+    for number, (actual, expected) in enumerate(
+        zip(mappings, sheets["mappings"].itertuples(index=False, name=None), strict=True), start=2
+    ):
+        expected = tuple(
+            "" if pd.isna(value) else int(value) if column == "n_levels" else value
+            for column, value in zip(sheets["mappings"].columns, expected, strict=True)
+        )
+        actual = tuple("" if value is None else value for value in actual)
+        if tuple(map(_category_key, actual)) != tuple(map(_category_key, expected)):
+            raise ValueError(f"production workbook mappings row {number} changed on readback")
+
+    base = dict(zip(sheets["base_rate"].columns, base_row, strict=True))
+    if _category_key(base["scoring_rule_version"]) != _category_key(_WORKBOOK_SCORING_RULE_VERSION):
+        raise ValueError("production workbook scoring rule version changed on readback")
+    if type(base["base_rate"]) not in (int, float):
+        raise ValueError("production workbook base_rate must be numeric")
+
+    numeric = {}
+    categorical = {}
+    expected_keys = sheets["factors"][["feature", "level", "application"]]
+    for values, (expected_feature, expected_level, expected_rule) in zip(
+        factor_rows, expected_keys.itertuples(index=False, name=None), strict=True
+    ):
+        row = dict(zip(sheets["factors"].columns, values, strict=True))
+        feature, level = row["feature"], row["level"]
+        if (
+            feature != expected_feature
+            or _category_key(level) != _category_key(expected_level)
+            or row["application"] != expected_rule
+        ):
+            raise ValueError(
+                f"production workbook factor key or rule changed for {expected_feature!r}"
+            )
+        if row["application"] == _CONTINUOUS_APPLICATION:
+            coefficient = row["log_coefficient"]
+            if type(coefficient) not in (int, float):
+                raise ValueError(
+                    f"production workbook log coefficient for {feature!r} must be numeric"
+                )
+            numeric[feature] = coefficient
+        else:
+            factor = row["multiplicative_factor"]
+            if type(factor) not in (int, float):
+                raise ValueError(f"production workbook factor for {feature!r} must be numeric")
+            categorical.setdefault(feature, {})[level] = factor
+    return {"base_rate": base["base_rate"], "numeric": numeric, "categorical": categorical}
+
+
 def _restore_raw_categories(frame, dtypes) -> None:
     for feature, dtype in dtypes.items():
         values = frame[feature]
@@ -854,7 +951,9 @@ def _restore_raw_categories(frame, dtypes) -> None:
         frame[feature] = pd.Categorical.from_codes(codes, dtype=dtype)
 
 
-def _production_agreement(probes, estimator, glm, tariff, raw_categories, *, supplied_count):
+def _production_agreement(
+    probes, estimator, glm, tariff, workbook_tariff, raw_categories, *, supplied_count
+):
     dtypes = {
         feature: pd.CategoricalDtype(
             pd.Index(schema["categories"], dtype=object), schema["ordered"]
@@ -884,6 +983,17 @@ def _production_agreement(probes, estimator, glm, tariff, raw_categories, *, sup
                 apply_tariff(tariff, transformed), expected, rtol=1e-12, atol=0
             ):
                 raise ValueError("tariff arithmetic disagrees with fitted synthetic rates")
+            try:
+                workbook_rate = apply_tariff(workbook_tariff, transformed)
+            except ValueError as error:
+                raise ValueError(
+                    f"production workbook cannot score case {label!r}: {error}"
+                ) from error
+            if not np.allclose(workbook_rate, expected, rtol=1e-12, atol=0):
+                raise ValueError(
+                    f"production workbook rate disagrees for case {label!r}: "
+                    f"{workbook_rate[0]!r}, expected {expected[0]!r}"
+                )
             agreement.append(
                 {
                     "case": label,
@@ -934,11 +1044,12 @@ def export_production(
         raise ValueError("declare a nonempty unit for every selected feature")
     if cases.empty or not cases.columns.is_unique or set(cases.columns) != set(run.feature_names):
         raise ValueError("supply nonempty synthetic cases with exactly the selected predictors")
-    source = estimator.source if isinstance(estimator, RevisedTariff) else estimator
-    glm = source.steps[-1][1] if isinstance(source, Pipeline) else source
+    revised = estimator if isinstance(estimator, RevisedTariff) else None
+    source = revised.source if revised is not None else estimator
+    glm, upstream_mappings = _workbook_parts(source)
     if not isinstance(glm, RiskGLM):
         raise ValueError("production workbook handoff requires a log-link GLM tariff")
-    tariff = estimator.tariff if isinstance(estimator, RevisedTariff) else extract_tariff(glm)
+    tariff = revised.tariff if revised is not None else extract_tariff(glm)
     transforms: list[dict[str, Any]] = []
     if isinstance(source, Pipeline):
         for name, step in source.steps[:-1]:
@@ -1025,6 +1136,7 @@ def export_production(
                     probes.append((f"{feature}-level-{i}", {**baseline, feature: level}))
     specification = {
         "format": "azoic.production.1",
+        "workbook_scoring_rule_version": _WORKBOOK_SCORING_RULE_VERSION,
         "model": model,
         "evidence": "production_refit; no independent final-test score for this fit",
         "features": [
@@ -1101,9 +1213,17 @@ def export_production(
     ) as temporary:
         staging = Path(temporary) / "bundle"
         staging.mkdir()
-        export_tariff(estimator, staging / "tariff.xlsx", recalibrate=False)
+        sheets = _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated=False)
+        workbook_path = _write_tariff_workbook(staging / "tariff.xlsx", sheets)
+        workbook_tariff = _read_workbook_tariff(workbook_path, sheets)
         agreement = _production_agreement(
-            probes, estimator, glm, tariff, raw_categories, supplied_count=len(cases)
+            probes,
+            estimator,
+            glm,
+            tariff,
+            workbook_tariff,
+            raw_categories,
+            supplied_count=len(cases),
         )
         save_run(run, estimators, staging / "production.pkl")
         (staging / "agreement.json").write_text(
