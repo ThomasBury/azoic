@@ -2,11 +2,12 @@
 
 ## 0.8.0
 
-- Excel tariff scoring rule `2` exports continuous log coefficients. Regenerate
-  workbooks with continuous features and update templates that exponentiate
-  per-unit multipliers to use `EXP(log_coefficient * value)`.
-- Production export reopens the staged workbook, checks its mappings and verifies
-  prices against the frozen scorer before delivering the bundle.
+- Excel tariff scoring rule `3` adds ordered, typed bin and group records and
+  uses `EXP(log_coefficient * value)` for continuous factors. Regenerate rule 2
+  workbooks used for grouped fallback routing and update quoting templates to
+  use the typed mapping records. Update rule 1 templates to use log coefficients.
+- Production export reopens the staged workbook and verifies both raw-input prices
+  and rejections against the frozen scorer before delivering the bundle.
 - Portfolio validation rejects text in exposure, claim amounts and claim counts.
   Preflight and tuning check GBM settings, tree-count search spaces and inner
   split feasibility before any trials. Tuning requires a finite completed loss

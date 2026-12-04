@@ -131,9 +131,12 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   whose type or value changes during round-trip before opening workbooks.
   Generic distillation transforms remain supported. Preserve destination permission
   bits and replace only after fully saving a sibling temporary workbook. Retain
-  the three-sheet contract. Scoring rule `2` writes continuous `log_coefficient`
-  values and uses `EXP(log_coefficient * value)`. Keep the continuous per-unit
-  multiplier for reference and use typed lookup for categorical factors.
+  the three-sheet contract. Scoring rule `3` keeps rule 2's continuous
+  `EXP(log_coefficient * value)` arithmetic and adds ordered, typed mapping
+  records to `mappings`. The workbook and production specification derive
+  from the same fitted transformations. Literal text preserves scalar types
+  and exact edge values, with one row per group entry. Workbook and review
+  summaries show the separate missing and unseen destination types.
 - Tariff application, native grouping and production's raw-category conversion
   use typed scalar matching. Equivalent Python and NumPy scalars match. Boolean,
   integer, float and string keys are distinct. Raw tariffs reject unseen levels.
@@ -165,11 +168,11 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   batch recipe/agreement bundle without fitting or recalibration. All model kinds
   can evaluate/refit; workbook delivery requires an exportable log-link GLM. Test
   exact/neighboring boundaries, known levels, missing/unseen and nonfinite cases,
-  and rate versus period-cost units. Agreement probes use fitted preprocessing
-  directly and workbook mapping descriptions are formatted once. Reopen the
-  staged workbook with typed cells, verify its mappings and compare rates from
-  its serialized base and factors against the frozen scorer on every accepted
-  probe (`rtol=1e-12`, `atol=0`). A mismatch discards staging before delivery.
+  and rate versus period-cost units. Format the workbook mapping descriptions
+  once. Reopen the staged workbook with typed cells and decode its mapping
+  records once. Score raw probes with those mappings and the workbook base and
+  factors. Require the same rejections and compare accepted prices against the
+  frozen scorer (`rtol=1e-12`, `atol=0`). A mismatch discards staging before delivery.
   The workbook and JSON use the same log coefficients, with recorded calibration
   already in the base. Receiving-engine agreement and deployment require
   downstream evidence.
