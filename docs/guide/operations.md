@@ -289,7 +289,7 @@ its saved artifacts and environment; it contains record IDs and outcomes.
 | `segments.csv` | Raw segment levels on identical rows, totals, available counts, changed records and aggregate incumbent changes |
 | `temporal.csv` | Period totals, available counts and diagnostics within each partition; empty when no `time_col` is declared |
 | `rate_changes.csv` | Percentage-change bands, unchanged rows and explicitly undefined zero-incumbent cases, with counts/exposure and costs |
-| `mappings.csv`, `mapping_changes.csv` | Native preprocessing snapshots and before/after changes relative to the first candidate |
+| `mappings.csv`, `mapping_changes.csv` | Native preprocessing snapshots and before/after changes relative to the first candidate, including the types of missing and unseen destinations |
 | `factors.csv`, `factor_changes.csv`, `revision_history.csv` | Log-link GLM base and factors, including continuous log coefficients, changes relative to the first candidate, and recorded replacement reasons |
 
 Markdown previews stop at twelve rows; CSVs retain every row and unrounded
@@ -456,22 +456,43 @@ azoic export-tariff \
 |---|---|
 | `base_rate` | Multiplicative base, `scoring_rule_version`, family, resolved link, intercept, and recalibration metadata |
 | `factors` | Continuous log coefficients with reference per-unit multipliers, and typed categorical level relativities |
-| `mappings` | Feature roles, levels, references, and fitted bin/group mappings |
+| `mappings` | Readable feature and preprocessing summaries, followed by typed scoring records for bins and groups |
 
-Scoring rule `2` uses `EXP(log_coefficient * value)` for each continuous
+Scoring rule `3` uses `EXP(log_coefficient * value)` for each continuous
 feature and the matching `multiplicative_factor` for each categorical level.
 Apply the fitted mappings first, then combine the factors with `base_rate`.
 Sum the continuous log contributions before exponentiating. For example,
 with a base of 100,000, a log coefficient of `3.183e-9` per cent and an insured
 value of 100,000,000 cents, the rate before categorical factors is
 `100000 * EXP(3.183e-9 * 100000000)`, about 137,478.86 per exposure year.
-Regenerate workbooks with continuous features and update pricing templates
-that raise `multiplicative_factor` to the input value. The continuous per-unit
-multiplier is a reference value.
+The continuous per-unit multiplier is a reference value. Update rule 1 templates
+to use the log coefficient. Regenerate rule 2 workbooks used for grouped fallback
+routing and update quoting templates to consume the rule 3 mapping records.
+
+Read the rows with a populated `record_type` in sheet order. Apply each
+consecutive set of records for a `step` and `feature` to that feature before
+moving to the next set. Use the resulting values to match the typed levels
+in `factors`.
+
+| Record type | How to apply |
+|---|---|
+| `bin_edge`, `bin_label` | Read edges from `input_value` and labels from `destination_value`, preserving their separate orders. For a finite value, use the zero-based label index equal to the number of edges below the input for right closure, or at or below it for left closure. Reject infinities. |
+| `bin_missing` | Read `interval_closure` for the edges and use the typed destination for missing input. |
+| `group` | Match the raw input by `input_type` and `input_value` and use the typed destination. |
+| `group_missing`, `group_unseen` | Use the separate typed destinations for missing input and for a nonmissing value without a matching group. |
+
+Value cells are literal text. Decode each with its accompanying type cell
+(`str`, `int`, `float`, or `bool`). Parse numeric text without rounding
+and preserve strings as written, including empty strings. Booleans are
+`True` or `False`. A manual group entry with a null key (`NoneType` with
+value `None`, or a floating NaN) is superseded by the missing route. Read the
+summary rows, including destination types, for review and the typed records
+for scoring.
 
 Pipeline export supports native `AutoBinner` and `AutoGrouper` steps, the
 workflow's column removal, and `None` / `"passthrough"` steps. Preprocessing
-mapping rows follow pipeline order; removed columns have role `dropped`.
+mapping rows follow pipeline order. Removed columns have role `dropped` and
+do not contribute any factors.
 Scalers, arbitrary function transforms, `ColumnTransformer`, nested pipelines
 and custom transformer subclasses are rejected before a workbook is opened.
 Earlier exports could silently omit these transforms and misdescribe the fitted
@@ -720,9 +741,9 @@ and order. Unmatched raw categories are rejected before dtype conversion.
 Fixed groups send unmatched values to the declared unseen destination and
 missing values to the declared missing destination. Agreement uses relative
 tolerance `1e-12` and absolute tolerance zero. Before delivery Azoic reopens the
-staged workbook, checks the mappings, and prices the accepted probes with the
-serialized base and factors on fitted transformed inputs. A mismatch fails the
-export and identifies the case or changed mapping. Rates are unrounded. Period cost
+staged workbook and uses its typed mappings, base and factors to price or reject
+each raw probe. A disagreement with the frozen scorer fails the export and
+identifies the case or changed mapping. Rates are unrounded. Period cost
 is rate times exposure in years. The recipe preserves input order and
 available IDs. An existing handoff directory is rejected; failed writes remove
 staging and preserve earlier bundles. The specification and saved run include

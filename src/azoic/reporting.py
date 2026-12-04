@@ -516,7 +516,7 @@ def tariff_review(
                     scale = "revised structural"
                 revisions.extend({"candidate": label, **change} for change in revision["changes"])
             source = estimator.source if isinstance(estimator, RevisedTariff) else estimator
-            backend, mapping = _workbook_parts(source)
+            backend, mapping, _ = _workbook_parts(source)
             mapping_frames.append(mapping.assign(candidate=label))
             mapping_snapshots[label] = {
                 (row["feature"], row["role"]): repr(row)
@@ -753,7 +753,9 @@ def tariff_review(
             "mapping",
             "interval_closure",
             "missing_destination",
+            "missing_destination_type",
             "unseen_destination",
+            "unseen_destination_type",
         ]
     )
     tables["factors"] = tables["factors"].reindex(

@@ -652,7 +652,7 @@ def test_reopened_workbook_prices_large_continuous_input(tmp_path):
     path = export_tariff(glm, tmp_path / "tariff.xlsx", recalibrate=False)
     sheets = pd.read_excel(path, sheet_name=None)
     base_row = sheets["base_rate"].iloc[0]
-    assert base_row.scoring_rule_version == 2
+    assert base_row.scoring_rule_version == 3
     term = sheets["factors"].iloc[0]
     probe = X.iloc[[-1]]
     value = probe.insured_cents.iloc[0]
@@ -1156,8 +1156,12 @@ def test_workbook_text_and_integer_limit_readback(tmp_path):
     workbook = load_workbook(out, read_only=True)
     try:
         assert workbook.sheetnames == ["base_rate", "factors", "mappings"]
-        mappings = list(workbook["mappings"].values)
-        assert mappings[-1][mappings[0].index("mapping")] == f"{raw_level!r} -> 'group'"
+        header, *mappings = workbook["mappings"].values
+        rows = [dict(zip(header, row, strict=True)) for row in mappings]
+        (summary,) = [row for row in rows if row["role"] == "grouped"]
+        (group,) = [row for row in rows if row["record_type"] == "group"]
+        assert summary["mapping"] == f"{raw_level!r} -> 'group'"
+        assert group["input_type"] == "str" and group["input_value"] == raw_level
         factors = list(workbook["factors"].values)
         assert {level for feature, level, *_ in factors[1:] if feature == "code"} == {-limit, limit}
     finally:

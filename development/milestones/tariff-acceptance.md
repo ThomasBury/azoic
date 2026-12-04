@@ -4,24 +4,24 @@
 
 ## Receiving-engine pilot
 
-Arrange a pricing reviewer, a receiving engineer and staging access while
-[M65](m65-workbook-pricing.md) is underway. Run the pilot on the corrected
-export for one tariff in the software that will use it.
+Arrange a pricing reviewer, a receiving engineer and staging access.
+Run the pilot for one tariff in the software that will use it, with an export
+revision that has passed [P1](azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
 
 1. Freeze the bundle and a synthetic quote set. Give the pricing reviewer the
    workbook and the engineer the specification for the staging quoting engine.
    Collect their results independently before revealing the reference rates.
-2. Test inputs just below, at and above bin edges, missing and unseen values,
-   and a part-year quote. Compare unrounded annual rates and period costs at
-   the bundle tolerance. Period cost equals annual rate times exposure in years.
-   Check that routing and rejection outcomes agree.
+2. Test inputs just below, at and above bin edges, typed group routes, missing
+   and unseen values, and a part-year quote. Compare unrounded annual rates
+   and period costs at the bundle tolerance. Period cost equals annual rate
+   times exposure in years. Check that routing and rejection outcomes agree.
 3. Record the tariff, workbook and engine versions, disagreements and help
    under `evidence/`. Repair repeatable blockers with focused checks. Rerun the
    blocked steps unaided and record the result for the tested tariff and engine.
 
 ## M62 practitioner observations
 
-Run the four tasks against a revision containing M65, using the
+Run the four tasks against a revision that has passed P1, using the
 [M62 observation protocol](../README.md#m62-observation-protocol). Record the
 pilot alongside that evidence. M62 closes when all four unaided observations
 pass and the protocol's repair and verification checks are complete. Record
