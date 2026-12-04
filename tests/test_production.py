@@ -15,12 +15,14 @@ from azoic import (
     PreprocessingSpec,
     evaluate_final,
     export_production,
+    export_tariff,
     load_run,
     refit_production,
     revise_run,
     run_experiment,
     save_run,
     split_portfolio,
+    tariff_review,
 )
 from azoic.models import RiskGLM
 from azoic.preprocessing import AutoBinner, AutoGrouper
@@ -66,6 +68,201 @@ def evaluated(journey):
 
 def reject(*args, **kwargs):
     raise AssertionError("this operation must not fit or recalibrate")
+
+
+def workbook_scorer(path):
+    """Reconstruct prices from typed cells, independently of Azoic scorers."""
+    from openpyxl import load_workbook
+
+    def records(sheet):
+        header, *rows = sheet.iter_rows()
+        return [
+            {
+                name.value: ""
+                if cell.data_type == "inlineStr" and cell.value is None
+                else cell.value
+                for name, cell in zip(header, row, strict=True)
+            }
+            for row in rows
+        ]
+
+    def scalar(row, field):
+        value = row[f"{field}_value"]
+        assert isinstance(value, str)
+        kind = row[f"{field}_type"]
+        if kind == "bool":
+            return {"True": True, "False": False}[value]
+        return {"str": str, "int": int, "float": float}[kind](value)
+
+    workbook = load_workbook(path, read_only=True)
+    try:
+        (base,) = records(workbook["base_rate"])
+        factors = records(workbook["factors"])
+        mappings = records(workbook["mappings"])
+    finally:
+        workbook.close()
+    assert base["scoring_rule_version"] == 3
+    steps = {}
+    for row in mappings:
+        if row.get("record_type"):
+            steps.setdefault((row["step"], row["feature"]), []).append(row)
+
+    def score(values):
+        values = values.copy()
+        for (_, feature), rows in steps.items():
+            routes = {}
+            for row in rows:
+                routes.setdefault(row["record_type"], []).append(row)
+            if "bin_missing" in routes:
+                missing = routes["bin_missing"][0]
+                raw = values[feature]
+                value = np.nan if pd.isna(raw) else float(raw)
+                if np.isnan(value):
+                    values[feature] = scalar(missing, "destination")
+                else:
+                    if not np.isfinite(value):
+                        raise ValueError("nonfinite bin input")
+                    edges = [scalar(row, "input") for row in routes.get("bin_edge", [])]
+                    index = sum(
+                        value > edge if missing["interval_closure"] == "right" else value >= edge
+                        for edge in edges
+                    )
+                    values[feature] = scalar(routes["bin_label"][index], "destination")
+            else:
+                value = values[feature]
+                destination = routes["group_missing" if pd.isna(value) else "group_unseen"][0]
+                for row in routes.get("group", []):
+                    level = scalar(row, "input")
+                    if type(value) is type(level) and value == level:
+                        destination = row
+                        break
+                values[feature] = scalar(destination, "destination")
+
+        rate = base["base_rate"]
+        for feature in dict.fromkeys(row["feature"] for row in factors):
+            value = values[feature]
+            rows = [row for row in factors if row["feature"] == feature]
+            if rows[0]["application"] == "EXP(log_coefficient * value)":
+                if pd.isna(value) or not np.isfinite(float(value)):
+                    raise ValueError("nonfinite continuous input")
+                rate *= np.exp(rows[0]["log_coefficient"] * float(value))
+            else:
+                for row in rows:
+                    if type(value) is type(row["level"]) and value == row["level"]:
+                        rate *= row["multiplicative_factor"]
+                        break
+                else:
+                    raise ValueError("unknown categorical level")
+        return rate
+
+    return score
+
+
+@pytest.mark.parametrize("handoff", ["standalone", "production"])
+def test_workbooks_distinguish_typed_levels_and_swapped_fallbacks(
+    journey, tmp_path, monkeypatch, handoff
+):
+    full, _, _, original, _ = journey
+    level = np.resize([0, 1], len(full))
+    full = full.assign(
+        region=pd.Categorical.from_codes(level, categories=[2, "2"]),
+        exposure=1.0,
+        claim_count=1,
+        claim_amount=np.where(level == 0, 100.0, 300.0),
+    )
+    development, final = full.iloc[:480], full.iloc[480:]
+    exact_level = 3.123456789012345
+    quotes = [
+        {"region": value}
+        for value in (2, "2", None, "unknown", 2.0, True, exact_level, False, "", "=ABC; X -> Y")
+    ]
+    frozen, workbooks = [], []
+    candidates = {}
+    for i, (missing, unseen) in enumerate([(2, "2"), ("2", 2)]):
+        config = original.config.model_copy(deep=True)
+        config.features = ["region"]
+        config.preprocessing.binner = None
+        config.preprocessing.grouper = {
+            "cols": ["region"],
+            "fixed": {
+                "region": {
+                    "groups": [
+                        {"level": 2, "group": 2},
+                        {"level": "2", "group": "2"},
+                        {"level": exact_level, "group": 2},
+                        {"level": False, "group": "2"},
+                        {"level": "", "group": 2},
+                        {"level": "=ABC; X -> Y", "group": "2"},
+                    ],
+                    "missing": missing,
+                    "unseen": unseen,
+                }
+            },
+        }
+        run, models = run_experiment(config, df=development, return_estimators=True)
+        candidates[str(i)] = (run, models)
+        if handoff == "standalone":
+            path = export_tariff(models["glm"], tmp_path / f"{i}.xlsx", recalibrate=False)
+        else:
+            run, models = evaluated((full, development, final, run, models))
+            run, models = refit_production(run, models, df=full, rationale="Approved")
+            spec = export_production(
+                run,
+                models,
+                cases=pd.DataFrame(quotes),
+                feature_units={"region": "category"},
+                out=tmp_path / str(i),
+            )
+            path = spec.parent / "tariff.xlsx"
+        frozen.append(models["glm"].predict(pd.DataFrame(quotes)))
+        workbooks.append(path)
+
+    assert frozen[0][1] > 2 * frozen[0][0]
+    np.testing.assert_allclose(frozen[0][:2], frozen[1][:2], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(frozen[0][2:4], frozen[1][[3, 2]], rtol=1e-12, atol=0)
+    assert frozen[0][2] != pytest.approx(frozen[1][2])
+    for path, expected in zip(workbooks, frozen, strict=True):
+        score = workbook_scorer(path)
+        np.testing.assert_allclose(list(map(score, quotes)), expected, rtol=1e-12, atol=0)
+    if handoff == "standalone":
+        review = tariff_review(
+            candidates,
+            df=development,
+            incumbent=development[["record_id"]].assign(rate=200.0),
+            incumbent_rate="rate",
+            out=tmp_path / "review",
+        )
+        mappings = pd.read_csv(review.parent / "mappings.csv").query("role == 'grouped'")
+        assert mappings.set_index("candidate").missing_destination_type.to_dict() == {
+            "0/glm": "int",
+            "1/glm": "str",
+        }
+        assert mappings.set_index("candidate").unseen_destination_type.to_dict() == {
+            "0/glm": "str",
+            "1/glm": "int",
+        }
+    else:
+        from azoic import tariff
+
+        writer = tariff._write_tariff_workbook
+
+        def swap_missing_type(path, sheets):
+            mappings = sheets["mappings"]
+            mappings.loc[mappings.record_type == "group_missing", "destination_type"] = "int"
+            return writer(path, sheets)
+
+        monkeypatch.setattr(tariff, "_write_tariff_workbook", swap_missing_type)
+        before = {path: path.read_bytes() for path in tmp_path.glob("*/*")}
+        with pytest.raises(ValueError, match="workbook rate disagrees for case 'synthetic-2'"):
+            export_production(
+                run,
+                models,
+                cases=pd.DataFrame(quotes),
+                feature_units={"region": "category"},
+                out=tmp_path / "corrupted",
+            )
+        assert {path.name for path in tmp_path.iterdir()} == {"0", "1"}
+        assert {path: path.read_bytes() for path in before} == before
 
 
 def test_final_evaluation_no_fit_or_recalibration_and_independent_metrics(journey, monkeypatch):
@@ -378,7 +575,7 @@ def test_saved_evaluation_refit_and_handoff_fresh_process(journey, tmp_path):
         )
 
 
-@pytest.mark.parametrize("problem", ["save", "mappings", "rate"])
+@pytest.mark.parametrize("problem", ["save", "mappings", "route", "rate"])
 def test_failed_handoff_preserves_previous_and_cleans_staging(
     journey, tmp_path, monkeypatch, problem
 ):
@@ -400,6 +597,13 @@ def test_failed_handoff_preserves_previous_and_cleans_staging(
     def damage_workbook(path, sheets):
         if problem == "save":
             raise OSError("save failed")
+        if problem == "route":
+            mappings = sheets["mappings"]
+            mappings.loc[mappings.record_type == "group_missing", "destination_value"] = (
+                "unknown destination"
+            )
+            # The workbook matches the writer's rows, so raw-input scoring must catch this.
+            return write_workbook(path, sheets)
         write_workbook(path, sheets)
         workbook = load_workbook(path)
         if problem == "mappings":
@@ -417,6 +621,7 @@ def test_failed_handoff_preserves_previous_and_cleans_staging(
     error, message = {
         "save": (OSError, "save failed"),
         "mappings": (ValueError, "workbook mappings row .* changed"),
+        "route": (ValueError, "workbook cannot score case 'region-missing'"),
         "rate": (ValueError, "workbook rate disagrees for case 'synthetic-0'"),
     }[problem]
     with pytest.raises(error, match=message):
@@ -605,8 +810,6 @@ def test_new_cli_input_errors_are_actionable(tmp_path, command):
 
 @pytest.mark.parametrize("revised", [False, True])
 def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkeypatch, revised):
-    from ast import literal_eval
-
     from azoic import tariff
 
     full, development, _, original, candidates = journey
@@ -622,6 +825,9 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
         development, final = full.iloc[:480], full.iloc[480:]
         config = original.config.model_copy(deep=True)
         config.features.append(numeric_feature)
+        config.preprocessing.binner["fixed"] = {
+            "driver_age": {"edges": [40.123456789012345], "closure": "left", "missing": 2}
+        }
         config.preprocessing.grouper["fixed"] = {
             "region": {
                 "groups": [
@@ -666,10 +872,12 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
     monkeypatch.setattr(tariff, "recalibrate_for_total", reject)
     for cls in (RiskGLM, AutoBinner, AutoGrouper):
         monkeypatch.setattr(cls, "fit", reject)
+    missing_age = {**cases.iloc[0].to_dict(), "driver_age": "NaN"}
+    handoff_cases = pd.DataFrame([*cases.to_dict("records"), missing_age])
     path = export_production(
         production,
         fitted,
-        cases=cases,
+        cases=handoff_cases,
         feature_units=units,
         out=tmp_path / "bundle",
     )
@@ -684,11 +892,13 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
         assert outcomes[f"{numeric_feature}-missing"] == "reject"
         assert outcomes[f"{numeric_feature}-nonfinite"] == "reject"
     sheets = pd.read_excel(path.parent / "tariff.xlsx", sheet_name=None)
-    factors, mappings = sheets["factors"], sheets["mappings"]
+    factors = sheets["factors"]
     base_row = sheets["base_rate"].iloc[0]
-    base = base_row.base_rate
-    assert base_row.scoring_rule_version == spec["workbook_scoring_rule_version"] == 2
+    assert base_row.scoring_rule_version == spec["workbook_scoring_rule_version"] == 3
+    bin_spec = spec["transformations"][0]["features"]["driver_age"]
+    assert bin_spec["closure"] == ("left" if revised else "right")
     if revised:
+        assert bin_spec["edges"] == [40.123456789012345]
         assert base_row.recalibrated
         assert base_row.calibration_multiplier == pytest.approx(spec["calibration"]["multiplier"])
         assert spec["calibration"]["multiplier"] != pytest.approx(1.0)
@@ -699,44 +909,7 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
         assert log_coefficient == pytest.approx(
             spec["numeric_terms"][0]["log_coefficient"], rel=1e-15, abs=0
         )
-    bins = mappings.query("role == 'binned'").iloc[0]
-    groups = mappings.query("role == 'grouped'").iloc[0]
-    edges = [float(edge) for edge in str(bins.mapping).split(", ")]
-    bin_labels = factors.query("feature == 'driver_age'").level.tolist()
-    group_map = {
-        (type(key), key): value
-        for entry in groups.mapping.split("; ")
-        for key, value in [tuple(map(literal_eval, entry.split(" -> ")))]
-    }
-    workbook_factors = {
-        (row.feature, row.level): row.multiplicative_factor for row in factors.itertuples()
-    }
-
-    def score_workbook(values):
-        age, region = values["driver_age"], values["region"]
-        if pd.isna(age):
-            age_band = bins.missing_destination
-        else:
-            if not np.isfinite(age):
-                raise ValueError("nonfinite numeric")
-            age_band = bin_labels[
-                sum(
-                    age > edge if bins.interval_closure == "right" else age >= edge
-                    for edge in edges
-                )
-            ]
-        group = (
-            groups.missing_destination
-            if pd.isna(region)
-            else group_map.get((type(region), region), groups.unseen_destination)
-        )
-        result = base * workbook_factors["driver_age", age_band] * workbook_factors["region", group]
-        if numeric_feature in values:
-            value = values[numeric_feature]
-            if value is None or not np.isfinite(value):
-                raise ValueError("missing/nonfinite numeric")
-            result *= np.exp(log_coefficient * value)
-        return result
+    score_workbook = workbook_scorer(path.parent / "tariff.xlsx")
 
     def score_specification(values):
         values = values.copy()
@@ -744,7 +917,8 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
             for feature, mapping in transform["features"].items():
                 value = values[feature]
                 if transform["type"] == "bins":
-                    if pd.isna(value):
+                    value = np.nan if pd.isna(value) else float(value)
+                    if np.isnan(value):
                         bin_index = mapping["missing_bin"]
                     else:
                         if not np.isfinite(value):
@@ -815,6 +989,10 @@ def test_workbook_specification_and_batch_recipe_agree(journey, tmp_path, monkey
     np.testing.assert_allclose(rows.predicted_rate, expected, rtol=1e-12, atol=0)
     np.testing.assert_allclose(
         rows.predicted_period_cost, expected * batch.exposure, rtol=1e-12, atol=0
+    )
+    workbook_rates = [score_workbook(values) for values in cases.to_dict("records")]
+    np.testing.assert_allclose(
+        rows.predicted_period_cost, workbook_rates * batch.exposure, rtol=1e-12, atol=0
     )
     np.testing.assert_allclose(
         [case["expected_rate"] for case in agreements[: len(cases)]],

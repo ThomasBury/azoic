@@ -49,7 +49,7 @@ with TemporaryDirectory() as directory:
         assert not sheets["base_rate"].iloc[0]["recalibrated"]
         base = sheets["base_rate"].iloc[0]
         rule = base.get("scoring_rule_version", 1)
-        assert rule in {1, 2}
+        assert rule in {1, 2, 3}
         rate = np.full(len(validation), base["base_rate"])
         for feature, factors in sheets["factors"].groupby("feature"):
             (application,) = factors["application"].unique()
@@ -57,7 +57,7 @@ with TemporaryDirectory() as directory:
                 assert rule == 1 and len(factors) == 1
                 rate *= factors.iloc[0]["multiplicative_factor"] ** validation[feature].to_numpy()
             elif application == "EXP(log_coefficient * value)":
-                assert rule == 2 and len(factors) == 1
+                assert rule in {2, 3} and len(factors) == 1
                 rate *= np.exp(factors.iloc[0]["log_coefficient"] * validation[feature].to_numpy())
             else:
                 assert application == "multiply_by_factor_matching_level"
