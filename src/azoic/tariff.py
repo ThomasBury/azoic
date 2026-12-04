@@ -21,16 +21,17 @@ The workbook contract has three sheets:
       carry a single ``_per_unit`` row (apply as ``EXP(log_coefficient * value)``);
       categorical features carry one row per level (apply as the matching
       factor, reference level = ``1.0``).
-    * ``mappings``         -- self-documenting feature encoding the GLM saw
-      (feature / dtype / role / levels / reference_level).
+    * ``mappings``         -- feature and preprocessing summaries plus ordered
+      typed records for scoring raw inputs.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
-from itertools import chain
+from itertools import chain, groupby
 from math import fsum
 from numbers import Integral, Real
 from pathlib import Path
@@ -61,7 +62,7 @@ __all__ = [
     "recalibrate_for_total",
 ]
 
-_WORKBOOK_SCORING_RULE_VERSION = 2
+_WORKBOOK_SCORING_RULE_VERSION = 3
 _CONTINUOUS_APPLICATION = "EXP(log_coefficient * value)"
 
 
@@ -455,17 +456,27 @@ def recalibrate_for_total(
 
 def _workbook_parts(estimator):
     if not isinstance(estimator, Pipeline):
-        return estimator, pd.DataFrame()
+        return estimator, pd.DataFrame(), []
 
     from azoic.workflow import _drop_columns
 
     rows = []
+    transforms: list[dict[str, Any]] = []
     for name, step in estimator.steps[:-1]:
         if step is None or (isinstance(step, str) and step == "passthrough"):
             continue
         if type(step) is AutoBinner:
+            features = {}
             for feature, edges in step.mapping_.items():
                 levels = list(step.category_dtypes_[feature].categories)
+                missing = step.missing_[feature]
+                closure = step.closure_[feature]
+                features[feature] = {
+                    "edges": edges.tolist(),
+                    "closure": closure,
+                    "missing_bin": missing,
+                    "labels": levels,
+                }
                 rows.append(
                     {
                         "feature": feature,
@@ -475,13 +486,25 @@ def _workbook_parts(estimator):
                         "n_levels": len(levels),
                         "reference_level": "",
                         "mapping": ", ".join(map(str, edges)),
-                        "interval_closure": step.closure_[feature],
-                        "missing_destination": str(levels[step.missing_[feature]]),
+                        "interval_closure": closure,
+                        "missing_destination": str(levels[missing]),
+                        "missing_destination_type": _category_key(levels[missing])[0].__name__,
                     }
                 )
+            transforms.append({"step": name, "type": "bins", "features": features})
         elif type(step) is AutoGrouper:
+            features = {}
             for feature, mapping in step.mapping_.items():
                 levels = list(step.category_dtypes_[feature].categories)
+                missing = step.missing_[feature]
+                unseen = step.unseen_.get(feature, missing)
+                features[feature] = {
+                    "groups": [
+                        {"level": level, "group": group} for level, group in mapping.items()
+                    ],
+                    "missing": missing,
+                    "unseen": unseen,
+                }
                 rows.append(
                     {
                         "feature": feature,
@@ -497,12 +520,13 @@ def _workbook_parts(estimator):
                                 key=lambda item: str(item[0]),
                             )
                         ),
-                        "missing_destination": str(step.missing_[feature]),
-                        "unseen_destination": str(
-                            step.unseen_.get(feature, step.missing_[feature])
-                        ),
+                        "missing_destination": str(missing),
+                        "missing_destination_type": _category_key(missing)[0].__name__,
+                        "unseen_destination": str(unseen),
+                        "unseen_destination_type": _category_key(unseen)[0].__name__,
                     }
                 )
+            transforms.append({"step": name, "type": "groups", "features": features})
         elif (
             type(step) is FunctionTransformer
             and step.func is _drop_columns
@@ -519,7 +543,56 @@ def _workbook_parts(estimator):
                 f"({type(step).__name__}); only AutoBinner, AutoGrouper, workflow "
                 "column removal, None and 'passthrough' can be represented in the workbook"
             )
-    return estimator.steps[-1][1], pd.DataFrame(rows)
+    return estimator.steps[-1][1], pd.DataFrame(rows), transforms
+
+
+def _mapping_records(transforms) -> pd.DataFrame:
+    def scalar(field, value):
+        kind, value = _category_key(value)
+        if kind not in (str, int, float, bool, type(None)):
+            raise ValueError(f"export_tariff: unsupported mapping scalar type {kind.__name__!r}")
+        return {f"{field}_type": kind.__name__, f"{field}_value": str(value)}
+
+    rows = []
+    for transform in transforms:
+        for feature, mapping in transform["features"].items():
+            key = {"step": transform["step"], "feature": feature}
+            if transform["type"] == "bins":
+                rows.extend(
+                    {**key, "record_type": "bin_edge", **scalar("input", edge)}
+                    for edge in mapping["edges"]
+                )
+                rows.extend(
+                    {**key, "record_type": "bin_label", **scalar("destination", label)}
+                    for label in mapping["labels"]
+                )
+                rows.append(
+                    {
+                        **key,
+                        "record_type": "bin_missing",
+                        "interval_closure": mapping["closure"],
+                        **scalar("destination", mapping["labels"][mapping["missing_bin"]]),
+                    }
+                )
+            else:
+                rows.extend(
+                    {
+                        **key,
+                        "record_type": "group",
+                        **scalar("input", entry["level"]),
+                        **scalar("destination", entry["group"]),
+                    }
+                    for entry in mapping["groups"]
+                )
+                rows.extend(
+                    {
+                        **key,
+                        "record_type": f"group_{route}",
+                        **scalar("destination", mapping[route]),
+                    }
+                    for route in ("missing", "unseen")
+                )
+    return pd.DataFrame(rows)
 
 
 def _tariff_features(source, frame):
@@ -568,7 +641,7 @@ def revise_tariff(
     """
     previous = model if isinstance(model, RevisedTariff) else None
     source = deepcopy(model.source if isinstance(model, RevisedTariff) else model)
-    glm, _ = _workbook_parts(source)
+    glm, _, _ = _workbook_parts(source)
     if not isinstance(glm, RiskGLM):
         raise ValueError("revise_tariff requires a fitted RiskGLM or supported GLM pipeline")
     tariff = deepcopy(previous.tariff) if previous is not None else extract_tariff(glm)
@@ -726,8 +799,9 @@ def export_tariff(
     Base and factors must be representable as finite floats (strictly positive
     except for a zero-total recalibrated base). User text is written as literal
     Excel strings; numeric and boolean level labels retain their types.
-    Scoring rule 2 uses the exported log coefficient for continuous features.
-    The per-unit multiplier is retained for reference.
+    Scoring rule 3 uses the exported log coefficient for continuous features
+    and typed preprocessing records for raw inputs. The per-unit multiplier
+    is retained for reference.
 
     Pipeline preprocessing is limited to native ``AutoBinner`` / ``AutoGrouper``
     steps, workflow column removal, ``None`` and ``"passthrough"``. Other
@@ -754,7 +828,7 @@ def export_tariff(
         )
 
     source = revised.source if revised is not None else glm
-    glm, upstream_mappings = _workbook_parts(source)
+    glm, upstream_mappings, transforms = _workbook_parts(source)
     transformed_X = _tariff_features(source, X) if X is not None else None
     if not isinstance(glm, RiskGLM):
         raise ValueError("export_tariff requires a RiskGLM or a pipeline ending in RiskGLM")
@@ -776,11 +850,13 @@ def export_tariff(
         )
         recalibrated = True
 
-    sheets = _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated)
+    sheets = _tariff_sheets(
+        source, glm, tariff, upstream_mappings, transforms, revised, recalibrated
+    )
     return _write_tariff_workbook(Path(path), sheets)
 
 
-def _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated):
+def _tariff_sheets(source, glm, tariff, upstream_mappings, transforms, revised, recalibrated):
     distillation_metrics = getattr(source, "distillation_metrics_", None)
     backend = glm.backend_
     base_row = {
@@ -828,9 +904,9 @@ def _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated
                 lambda value, reason=change["reason"]: f"{value}; {reason}" if value else reason
             )
             first_changes.add(key)
-    mapping_sheet = tariff["mapping"]
-    if not upstream_mappings.empty:
-        mapping_sheet = pd.concat([mapping_sheet, upstream_mappings], ignore_index=True)
+    mapping_sheet = pd.concat(
+        [tariff["mapping"], upstream_mappings, _mapping_records(transforms)], ignore_index=True
+    )
     return {"base_rate": base_sheet, "factors": factors_sheet, "mappings": mapping_sheet}
 
 
@@ -861,7 +937,7 @@ def _write_tariff_workbook(p: Path, sheets: dict[str, pd.DataFrame]) -> Path:
     return p
 
 
-def _read_workbook_tariff(path: Path, sheets: dict[str, pd.DataFrame]) -> dict:
+def _read_workbook_tariff(path: Path, sheets: dict[str, pd.DataFrame]):
     from openpyxl import load_workbook
 
     def read_rows(workbook, name):
@@ -939,7 +1015,74 @@ def _read_workbook_tariff(path: Path, sheets: dict[str, pd.DataFrame]) -> dict:
             if type(factor) not in (int, float):
                 raise ValueError(f"production workbook factor for {feature!r} must be numeric")
             categorical.setdefault(feature, {})[level] = factor
-    return {"base_rate": base["base_rate"], "numeric": numeric, "categorical": categorical}
+    tariff = {"base_rate": base["base_rate"], "numeric": numeric, "categorical": categorical}
+    records = (dict(zip(sheets["mappings"].columns, row, strict=True)) for row in mappings)
+    return tariff, _decode_mapping_records(records)
+
+
+def _decode_mapping_records(records):
+    def scalar(row, field):
+        kind, value = row[f"{field}_type"], row[f"{field}_value"]
+        if not isinstance(value, str):
+            raise ValueError(f"production workbook mapping {field} value must be text")
+        if kind == "bool":
+            return {"True": True, "False": False}[value]
+        if kind == "NoneType":
+            return None
+        return {"str": str, "int": int, "float": float}[kind](value)
+
+    mappings = []
+    records = (row for row in records if row.get("record_type"))
+    for (_, feature), rows in groupby(records, lambda row: (row["step"], row["feature"])):
+        by_type = {}
+        for row in rows:
+            by_type.setdefault(row["record_type"], []).append(row)
+        if "bin_missing" in by_type:
+            (missing,) = by_type["bin_missing"]
+            mappings.append(
+                (
+                    feature,
+                    {
+                        "edges": [scalar(row, "input") for row in by_type.get("bin_edge", [])],
+                        "labels": [scalar(row, "destination") for row in by_type["bin_label"]],
+                        "closure": missing["interval_closure"],
+                        "missing": scalar(missing, "destination"),
+                    },
+                )
+            )
+        else:
+            mappings.append(
+                (
+                    feature,
+                    {
+                        "groups": {
+                            _category_key(scalar(row, "input")): scalar(row, "destination")
+                            for row in by_type.get("group", [])
+                        },
+                        "missing": scalar(by_type["group_missing"][0], "destination"),
+                        "unseen": scalar(by_type["group_unseen"][0], "destination"),
+                    },
+                )
+            )
+    return mappings
+
+
+def _score_workbook(values, tariff, mappings):
+    values = values.copy()
+    for feature, mapping in mappings:
+        value = values[feature]
+        if "edges" in mapping and not pd.isna(value):
+            value = float(value)
+        if pd.isna(value):
+            values[feature] = mapping["missing"]
+        elif "edges" in mapping:
+            if not np.isfinite(value):
+                raise ValueError(f"production workbook bin input {feature!r} must be finite")
+            locate = bisect_left if mapping["closure"] == "right" else bisect_right
+            values[feature] = mapping["labels"][locate(mapping["edges"], value)]
+        else:
+            values[feature] = mapping["groups"].get(_category_key(value), mapping["unseen"])
+    return apply_tariff(tariff, pd.DataFrame([values]))
 
 
 def _restore_raw_categories(frame, dtypes) -> None:
@@ -952,7 +1095,7 @@ def _restore_raw_categories(frame, dtypes) -> None:
 
 
 def _production_agreement(
-    probes, estimator, glm, tariff, workbook_tariff, raw_categories, *, supplied_count
+    probes, estimator, glm, tariff, workbook, raw_categories, *, supplied_count
 ):
     dtypes = {
         feature: pd.CategoricalDtype(
@@ -965,6 +1108,11 @@ def _production_agreement(
     agreement = []
     for index, (label, values) in enumerate(probes):
         frame = pd.DataFrame([values])
+        workbook_error = None
+        try:
+            workbook_rate = _score_workbook(values, *workbook)
+        except (ValueError, TypeError) as error:
+            workbook_error = error
         try:
             _restore_raw_categories(frame, dtypes)
             transformed = _tariff_features(source, frame)
@@ -973,6 +1121,8 @@ def _production_agreement(
             if expected.shape != (1,) or not np.isfinite(expected).all() or (expected < 0).any():
                 raise ValueError("invalid predicted rate")
         except (ValueError, TypeError) as error:
+            if workbook_error is None:
+                raise ValueError(f"production workbook accepted rejected case {label!r}") from error
             if index < supplied_count:
                 raise ValueError(f"supplied synthetic case cannot be scored: {label}") from error
             agreement.append(
@@ -983,12 +1133,10 @@ def _production_agreement(
                 apply_tariff(tariff, transformed), expected, rtol=1e-12, atol=0
             ):
                 raise ValueError("tariff arithmetic disagrees with fitted synthetic rates")
-            try:
-                workbook_rate = apply_tariff(workbook_tariff, transformed)
-            except ValueError as error:
+            if workbook_error is not None:
                 raise ValueError(
-                    f"production workbook cannot score case {label!r}: {error}"
-                ) from error
+                    f"production workbook cannot score case {label!r}: {workbook_error}"
+                ) from workbook_error
             if not np.allclose(workbook_rate, expected, rtol=1e-12, atol=0):
                 raise ValueError(
                     f"production workbook rate disagrees for case {label!r}: "
@@ -1046,47 +1194,10 @@ def export_production(
         raise ValueError("supply nonempty synthetic cases with exactly the selected predictors")
     revised = estimator if isinstance(estimator, RevisedTariff) else None
     source = revised.source if revised is not None else estimator
-    glm, upstream_mappings = _workbook_parts(source)
+    glm, upstream_mappings, transforms = _workbook_parts(source)
     if not isinstance(glm, RiskGLM):
         raise ValueError("production workbook handoff requires a log-link GLM tariff")
     tariff = revised.tariff if revised is not None else extract_tariff(glm)
-    transforms: list[dict[str, Any]] = []
-    if isinstance(source, Pipeline):
-        for name, step in source.steps[:-1]:
-            if isinstance(step, AutoBinner):
-                transforms.append(
-                    {
-                        "step": name,
-                        "type": "bins",
-                        "features": {
-                            feature: {
-                                "edges": edges.tolist(),
-                                "closure": step.closure_[feature],
-                                "missing_bin": step.missing_[feature],
-                                "labels": list(step.category_dtypes_[feature].categories),
-                            }
-                            for feature, edges in step.mapping_.items()
-                        },
-                    }
-                )
-            elif isinstance(step, AutoGrouper):
-                transforms.append(
-                    {
-                        "step": name,
-                        "type": "groups",
-                        "features": {
-                            feature: {
-                                "groups": [
-                                    {"level": level, "group": group}
-                                    for level, group in mapping.items()
-                                ],
-                                "missing": step.missing_[feature],
-                                "unseen": step.unseen_.get(feature, step.missing_[feature]),
-                            }
-                            for feature, mapping in step.mapping_.items()
-                        },
-                    }
-                )
     transformed_features = {feature for step in transforms for feature in step["features"]}
     raw_categories: dict[str, dict[str, Any]] = {
         feature: {
@@ -1213,15 +1324,17 @@ def export_production(
     ) as temporary:
         staging = Path(temporary) / "bundle"
         staging.mkdir()
-        sheets = _tariff_sheets(source, glm, tariff, upstream_mappings, revised, recalibrated=False)
+        sheets = _tariff_sheets(
+            source, glm, tariff, upstream_mappings, transforms, revised, recalibrated=False
+        )
         workbook_path = _write_tariff_workbook(staging / "tariff.xlsx", sheets)
-        workbook_tariff = _read_workbook_tariff(workbook_path, sheets)
+        workbook = _read_workbook_tariff(workbook_path, sheets)
         agreement = _production_agreement(
             probes,
             estimator,
             glm,
             tariff,
-            workbook_tariff,
+            workbook,
             raw_categories,
             supplied_count=len(cases),
         )

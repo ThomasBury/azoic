@@ -15,11 +15,13 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M66 — Catch invalid inputs and unusable results](archive/m66-workflow-validation.md).
 - ☑ [M67 — Measure and reduce large-review time](archive/m67-review-performance.md).
 - ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
+- ☑ [P1 — Verify the workbook from raw quote inputs](milestones/azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
+- ☐ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
 
-The [receiving-engine pilot](milestones/tariff-acceptance.md#receiving-engine-pilot)
-needs a pricing reviewer, a receiving engineer and staging access. The
-[actuarial study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) can
-proceed when a pricing actuary is available.
+[P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
+covers the actuarial study, practitioner observations, and receiving-engine pilot.
+Recruitment can begin now, and the study can begin once a pricing actuary is
+available. The workbook tasks and pilot use a revision that passes P1.
 
 ## Completed work and ongoing observations
 
@@ -77,10 +79,10 @@ proceed when a pricing actuary is available.
 
 | Obligation | Status and next action |
 | --- | --- |
-| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below with the M65 export, repair blockers and repeat failed tasks. |
+| M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below on the P1-verified revision, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
-| External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after M65. Deployment and rollback are downstream responsibilities. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after P1. Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
@@ -188,7 +190,45 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — 0.8.0 preparation — 2026-12-02
+## Latest checkpoint — P1 raw-input workbook verification — 2026-12-04
+
+Both public export regressions reproduced the scoring rule 2 failure before the
+fix. Scoring rule 3 writes typed routing records. Production export decodes them
+once and compares raw-input prices and rejections against the frozen scorer.
+An incorrect typed route stopped delivery and preserved the earlier bundles.
+The [operations guide](../docs/guide/operations.md#export-a-multiplicative-tariff)
+records how to migrate rule 2 workbooks.
+
+The final workbook, production and review run passed 189 tests. `just check`
+passed Ruff, Ty and 1,586 tests, with four skips and two expected failures.
+The strict documentation build and `git diff --check` passed. The Linux/Python
+3.12 starter passed workbook, Python/YAML and CLI checks in fresh runtime
+environments for the checkout wheel and the checksum-verified PyPI 0.5.0
+wheel. The checkout wheel passed discovery and installation of all three
+bundled skills using Library Skills 0.0.20. The hosted Windows cases remain
+unverified for this worktree.
+
+The P1-verified worktree is based on `eaf9a35`. Its Git blob IDs are
+`5443899be83f30b6d807485670526c30e1d0739a` for `src/azoic/tariff.py`
+and `9c5605fc4f6fac42e2309b5f8f38231f42380d0e` for `src/azoic/reporting.py`.
+The verified 0.8.0 checkout wheel has SHA-256
+`94fd4a5a6ef7d2583e5253fef5cb0971a93f1d78b6ca899e2bd98812b8c3473e`.
+Use this version of the scoring code for the P3 workbook observations and pilot
+once participants and staging are available.
+
+Next, start P2 by populating the loss-basis fields in the shared and visible
+freMTPL2 configurations and checking the model-card and YAML outputs.
+
+## Previous checkpoint — 0.8.0 review remediation plan — 2026-12-04
+
+The [remediation plan](milestones/azoic-080-review-remediation.md) recorded two
+pending engineering milestones and the existing practitioner and engine evidence.
+At the planning baseline, the typed-route reproduction yielded identical workbooks
+with different frozen prices. The baseline passed `just check` (1,583 passed, four
+skipped and two expected failures), a strict documentation build, link checks,
+and `git diff --check`.
+
+## Previous checkpoint — 0.8.0 preparation — 2026-12-02
 
 The PR branch includes M65–M68 and is based on the 0.7.2 merge. Package,
 lockfile and bundled skill versions match 0.8.0. The changelog records the

@@ -90,13 +90,14 @@ the levels assigned by the direct GLM's **fitted training** bins and groups.
 Exposure is the insured fraction of a year; it converts a rate into period cost
 and does not receive a tariff factor.
 
-The workbook application below reuses the same factor-reading recipe as the
-optional distillation example. It still needs the fitted preprocessing pipeline:
-this is **not standalone reconstruction** from the Excel `mappings` sheet.
-Retain that fitted pipeline with the workbook.
+The workbook application below reuses the optional distillation example's
+factor-reading recipe and the fitted preprocessing pipeline. For standalone
+quotes from raw inputs, read the
+[typed mapping records](https://thomasbury.github.io/azoic/guide/operations/#export-a-multiplicative-tariff)
+in the workbook's `mappings` sheet.
 
 For a continuous predictor, the recipe reads `log_coefficient` from `factors`
-and applies `EXP(log_coefficient * value)` under scoring rule `2`. For a
+and applies `EXP(log_coefficient * value)` under scoring rule `3`. For a
 binned predictor such as driver age, it uses the factor for the assigned level.
 
 
@@ -270,10 +271,8 @@ display(sheets["factors"].head(20))
 display(sheets["mappings"].head(20))
 ```
 
-The following application still uses the student's fitted preprocessing pipeline.
-It verifies workbook factors after transformation; it does **not** reconstruct
-standalone scoring from the Excel `mappings` sheet. Retain that pipeline with
-the workbook for this recipe.
+The following application uses the student's fitted preprocessing pipeline
+to supply the levels and verifies the workbook factors against the student.
 
 ```{python}
 #| code-fold: true
