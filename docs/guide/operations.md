@@ -756,6 +756,122 @@ engine. Technical pure premium excludes commercial loadings, taxes and discounts
 Release, deployment, monitoring and rollback ownership remain downstream.
 Performance measurements and observed user handoffs remain M62 work.
 
+## Export a standalone typed tariff
+
+Use the JSON handoff when the recipient needs the pricing rules, units and
+synthetic quotes. The selected production refit supplies the frozen tariff.
+
+```bash
+azoic export-production --run production.pkl --cases synthetic-cases.parquet \
+  --units feature-units.json --format json --out typed-tariff
+```
+
+In Python, pass `format="json"` to `export_production`. To export an already
+fitted log-link GLM, a supported native preprocessing pipeline or a
+`RevisedTariff` directly, use the same synthetic predictor frame and units.
+Pass the optional `DatasetSpec` to carry its currency and loss basis.
+
+```python
+from azoic import export_tariff_json
+
+path = export_tariff_json(
+    fitted_glm,
+    "typed-tariff",
+    cases=synthetic_cases,
+    feature_units={"driver_age": "years", "region": "category"},
+)
+```
+
+The export returns the path to `tariff.json` in a new directory. It uses the
+fitted base or the revised base with its recorded calibration already applied.
+The bundle has three files.
+
+| File | Contents |
+| --- | --- |
+| `tariff.json` | `azoic.tariff.1`, tariff identity, predictor units, available loss basis and currency, ordered transformations, fitted base, log coefficients and categorical factors |
+| `tariff.schema.json` | Draft 2020-12 JSON Schema for `tariff.json` |
+| `agreement.json` | Matching format and tariff identity, typed synthetic inputs, exposure in years and unrounded expected rates and period costs or explicit rejections |
+
+Keep fitted Python objects, run configuration, membership IDs and data paths
+in the audit workflow. The CLI defaults to `bundle`.
+
+Each label and nonmissing quote input has a `type` tag and a `value`.
+`{"type":"bool","value":true}`, `{"type":"int","value":"2"}`,
+`{"type":"float","value":2.0}`, and `{"type":"str","value":"2"}` are distinct
+categorical values. Keep integer category values as decimal strings through
+lookup, including values above the safe integer range of binary64. Float
+values are finite JSON numbers and `null` represents missing input. The
+agreement cases use `{"type":"nonfinite","value":"inf"}` (or `"-inf"`) for
+infinite inputs. Use object-typed pandas columns for mixed categorical
+values in Python so pandas preserves their scalar types. Excel cell limits
+apply only to the workbook handoff.
+
+### Inspect and score a batch in Python
+
+Read the loss basis, annual base rate and factors from `tariff.json`.
+Numeric terms list log coefficients. Each categorical factor has a typed
+level and a multiplicative factor.
+
+```python
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from azoic import load_tariff_json
+
+path = Path("typed-tariff/tariff.json")
+document = json.loads(path.read_text(encoding="utf-8"))
+print(document["loss_basis"], document["base_rate"], document["prediction_unit"])
+print(pd.DataFrame(document["numeric_terms"]))
+for term in document["categorical_terms"]:
+    print(term["feature"], pd.json_normalize(term["levels"]))
+
+tariff = load_tariff_json(path)
+quotes = pd.read_parquet("synthetic-cases.parquet").assign(exposure_years=0.5)
+scores = tariff.score(quotes, exposure_col="exposure_years")
+print(scores[["predicted_rate", "predicted_period_cost"]])
+```
+
+The loader checks the format, schema and routing rules. Supply the raw
+predictors and a separate exposure column. The scorer keeps the quote index
+and ignores extra columns. An invalid quote stops the batch with its row
+position, index and the failed input check. Change the exposure for a quote
+to change its period cost while keeping its annual rate.
+
+### Reproduce the scoring rules in another runtime
+
+1. Read the required predictors in `features`. Numeric predictors accept
+   finite numbers and booleans interpreted as 0 or 1. Apply `transformations`
+   in array order. Bins use the listed edges and labels in order. With
+   `closure="right"` an exact edge goes in the lower bin, and with
+   `closure="left"` it goes in the upper bin. A missing input uses the
+   recorded missing label. Groups match by tag and value and use the explicit
+   missing and unseen destinations. An infinite numeric input is rejected.
+2. Resolve each numeric term and each categorical factor in the transformed
+   inputs. Reject missing or nonfinite continuous values and missing or
+   unmatched categorical levels at this stage. After input validation, a
+   zero base produces a zero rate. Otherwise start with `log(base_rate)`,
+   add each `log_coefficient * value` in numeric-term order and then
+   each `log(factor)` in categorical-term order. Exponentiate the sum once.
+   The annual rate must be finite and positive for a positive base.
+3. Use finite, nonnegative exposure in years. Multiply the unrounded annual
+   rate by exposure for the period cost. Agreement cases use half-year
+   exposure. Compare prices at relative tolerance `1e-12` and absolute
+   tolerance zero and match each accept or reject outcome.
+
+Azoic computes expected results from the frozen fit and checks the rates,
+period costs and rejections against the staged tariff before delivery.
+From an Azoic checkout, run the independent reference verifier with Node.
+
+```bash
+node tests/verify_tariff.mjs typed-tariff
+```
+
+The verifier reads `tariff.json` and `agreement.json` and exits with an
+error on a mismatch. Agreement in a receiving engine requires running the
+cases there.
+
 ## Operational checklist
 
 - Preserve the config, data fingerprint, and generated report together.

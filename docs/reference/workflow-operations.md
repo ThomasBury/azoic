@@ -15,7 +15,7 @@ examples.
 | Module | Public API | Purpose |
 |---|---|---|
 | `azoic.workflow` | `ExperimentConfig`, `ModelSpec`, `PreprocessingSpec`, `TuningSpec`, `FloatDistribution`, `IntDistribution`, `CategoricalDistribution`, `Run`, `ModelResult`, `check_experiment`, `run_experiment`, `save_run`, `load_run`, `revise_run`, `evaluate_final`, `refit_production` | Validated configuration, runs, persistence and refreshed revision diagnostics |
-| `azoic.tariff` | `export_tariff`, `distill_gbm`, `extract_tariff`, `apply_tariff`, `recalibrate_for_total`, `RevisedTariff`, `revise_tariff`, `export_production` | Multiplicative xlsx export, distillation, tariff application and audited factor revisions |
+| `azoic.tariff` | `export_tariff`, `export_tariff_json`, `load_tariff_json`, `TariffScorer`, `distill_gbm`, `extract_tariff`, `apply_tariff`, `recalibrate_for_total`, `RevisedTariff`, `revise_tariff`, `export_production` | Multiplicative tariff export, [batch scoring from typed JSON](../guide/operations.md#inspect-and-score-a-batch-in-python), distillation and audited factor revisions |
 | `azoic.reporting` | `model_card`, `comparison_table`, `comparison_dashboard`, `tariff_review` | Markdown model cards, comparisons, HTML dashboard strings and frozen tariff-review bundles |
 | `azoic.mlops` | `log_run` | MLflow run logging (lazy import) |
 | `azoic.tune` | `tune_experiment`, `TuneResult` | Optuna tuning on inner splits of outer training data |

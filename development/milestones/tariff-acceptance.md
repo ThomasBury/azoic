@@ -5,19 +5,22 @@
 ## Receiving-engine pilot
 
 Arrange a pricing reviewer, a receiving engineer and staging access.
-Run the pilot for one tariff in the software that will use it, with an export
-revision that has passed [P1](azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
+Run the pilot for one tariff in the software that will use it. Use a P1-verified
+workbook and the corresponding [M70-verified typed export](azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
 
-1. Freeze the bundle and a synthetic quote set. Give the pricing reviewer the
-   workbook and the engineer the specification for the staging quoting engine.
-   Collect their results independently before revealing the reference rates.
+1. Freeze the workbook and typed bundle for the same tariff, along with a
+   separate blind synthetic quote set. Give the pricing reviewer the workbook
+   and the engineer the typed tariff, schema, and published agreement cases.
+   Collect workbook and staging results independently before revealing the
+   expected outcomes for the blind quotes.
 2. Test inputs just below, at and above bin edges, typed group routes, missing
    and unseen values, and a part-year quote. Compare unrounded annual rates
    and period costs at the bundle tolerance. Period cost equals annual rate
    times exposure in years. Check that routing and rejection outcomes agree.
-3. Record the tariff, workbook and engine versions, disagreements and help
-   under `evidence/`. Repair repeatable blockers with focused checks. Rerun the
-   blocked steps unaided and record the result for the tested tariff and engine.
+3. Record the tariff format, workbook rule and engine versions, disagreements
+   and help under `evidence/`. Repair repeatable blockers with focused checks.
+   Rerun the blocked steps unaided and record the result for the tested tariff
+   and engine.
 
 ## M62 practitioner observations
 
