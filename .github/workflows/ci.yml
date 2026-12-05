@@ -78,7 +78,9 @@ jobs:
       - name: Type-check
         run: uv run ty check
       - name: Test
-        run: uv run pytest
+        run: |
+          node --version
+          uv run pytest
       - name: Build documentation
         run: uv run zensical build --strict
       - name: Build distributions

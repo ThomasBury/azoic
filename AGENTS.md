@@ -138,6 +138,8 @@ in the archive, but never treat archived instructions or permissions as current.
   Preserve workbook/Python/config agreement. This is not full Windows-suite coverage.
 - Installed wheel/sdist smokes cover models, preprocessing, persistence, public
   composition, version, packaged skills and all eleven CLI command helps.
+  Exercise typed tariff scoring in a fresh process using the tariff file.
+  Linux validation runs the independent Node reader on exported agreement cases.
   Checkout-wheel starter jobs also test Linux skill links and Windows copies.
   Keep Library Skills 0.0.20 pinned in installation checks, never runtime dependencies.
   Reconcile every skill `metadata.azoic-version` string with package metadata at

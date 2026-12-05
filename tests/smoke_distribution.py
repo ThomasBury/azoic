@@ -356,6 +356,34 @@ with tempfile.TemporaryDirectory() as folder:
         output.predicted_rate, fitted["glm"].predict(full[["x", "level", "flag"]])
     )
     np.testing.assert_allclose(output.predicted_period_cost, output.predicted_rate * full.e)
+
+    typed_path = azoic.export_production(
+        production,
+        fitted,
+        cases=full[["x", "level", "flag"]].iloc[:4],
+        feature_units={"x": "dimensionless", "level": "category", "flag": "category"},
+        out=directory / "typed",
+        format="json",
+    )
+    (directory / "tariff.json").write_bytes(typed_path.read_bytes())
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import pandas as pd\n"
+            "from azoic import load_tariff_json\n"
+            "quotes = pd.read_parquet('input.parquet').assign(e=0.5)\n"
+            "scores = load_tariff_json('tariff.json').score(quotes, exposure_col='e')\n"
+            "scores.to_parquet('typed-scores.parquet')\n",
+        ],
+        cwd=directory,
+        check=True,
+    )
+    scores = pd.read_parquet(directory / "typed-scores.parquet")
+    np.testing.assert_allclose(scores.predicted_rate, output.predicted_rate, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(
+        scores.predicted_period_cost, scores.predicted_rate * 0.5, rtol=1e-12, atol=0
+    )
 print("Frozen final evaluation, full refit and fresh-process production agreement/scoring passed")
 
 
