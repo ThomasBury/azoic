@@ -183,11 +183,13 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   decimal strings. The base already includes any recorded revision calibration.
   Keep the fitted object, Run configuration, paths and membership in the audit
   workflow. Preserve categorical scalar types when scoring raw probes against
-  the frozen fit. Publish a new directory after validating all staged JSON.
-  Excel representability checks belong to the workbook path.
+  the frozen fit. Supply synthetic placeholders for any pass-through columns
+  required only by the fitted schema. Publish a new directory after validating
+  all staged JSON. Excel representability checks belong to the workbook path.
 - `load_tariff_json` validates the version, schema and scoring invariants in
   `tariff.json`. Its scorer applies transformations in order and matches
-  categorical values by type and value. It returns unrounded annual rates and
+  categorical values by type and value. A later bin can consume a finite
+  numeric text destination. The scorer returns unrounded annual rates and
   rate times exposure for quote batches, preserves the index, and raises on
   invalid inputs. Both export paths to typed JSON use this reader before
   publishing. Compare rates and costs to frozen results at `rtol=1e-12`,

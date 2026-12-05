@@ -17,8 +17,9 @@ workbook and the corresponding [M70-verified typed export](azoic-080-review-reme
    and unseen values, and a part-year quote. Compare unrounded annual rates
    and period costs at the bundle tolerance. Period cost equals annual rate
    times exposure in years. Check that routing and rejection outcomes agree.
-3. Record the tariff format, workbook rule and engine versions, disagreements
-   and help under `evidence/`. Repair repeatable blockers with focused checks.
+3. Record the typed export's `tariff_id` and format, the workbook's SHA-256
+   and scoring rule, and the engine version under `evidence/`. Record any
+   disagreements and help. Repair repeatable blockers with focused checks.
    Rerun the blocked steps unaided and record the result for the tested tariff
    and engine.
 

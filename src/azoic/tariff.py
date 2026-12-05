@@ -1255,8 +1255,10 @@ def _raw_category_dtypes(raw_categories):
     }
 
 
-def _probe_frame(values, numeric_inputs):
-    frame = pd.DataFrame([values], dtype=object)
+def _probe_frame(values, numeric_inputs, fit_names=None):
+    # Fitted preprocessing may require columns that are dropped before scoring.
+    row = values if fit_names is None else {name: values.get(name, 1.0) for name in fit_names}
+    frame = pd.DataFrame([row], dtype=object)
     for feature in numeric_inputs:
         value = values[feature]
         frame[feature] = np.nan if pd.isna(value) else float(value)
@@ -1264,7 +1266,16 @@ def _probe_frame(values, numeric_inputs):
 
 
 def _production_agreement(
-    probes, estimator, glm, tariff, raw_categories, numeric_inputs, *, supplied_count, workbook=None
+    probes,
+    estimator,
+    glm,
+    tariff,
+    raw_categories,
+    numeric_inputs,
+    *,
+    supplied_count,
+    workbook=None,
+    fit_names=None,
 ):
     dtypes = _raw_category_dtypes(raw_categories)
     revised = isinstance(estimator, RevisedTariff)
@@ -1279,7 +1290,7 @@ def _production_agreement(
             except (ValueError, TypeError, OverflowError) as error:
                 workbook_error = error
         try:
-            frame = _probe_frame(values, numeric_inputs)
+            frame = _probe_frame(values, numeric_inputs, fit_names)
             _restore_raw_categories(frame, dtypes)
             transformed = _tariff_features(source, frame)
             predicted = apply_tariff(tariff, transformed) if revised else glm.predict(transformed)
@@ -1436,6 +1447,7 @@ class _BinRule:
     closure: Literal["left", "right"]
     labels: list[Hashable]
     missing: Hashable
+    destination_numbers: dict[tuple[type, Hashable], float] | None
 
 
 @dataclass(frozen=True)
@@ -1458,6 +1470,17 @@ def _quote_number(value, name: str, *, allow_bool: bool = True) -> float:
     raise ValueError(f"{name} must be a finite number; got {value!r}")
 
 
+def _bin_destination_number(value, context: str) -> float:
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError as error:
+            raise ValueError(
+                f"{context} destination must be a finite number; got {value!r}"
+            ) from error
+    return _quote_number(value, f"{context} destination")
+
+
 class TariffScorer:
     """A portable tariff loaded by :func:`load_tariff_json` for repeated scoring."""
 
@@ -1478,12 +1501,12 @@ class TariffScorer:
                 if name not in kinds:
                     raise ValueError(f"{context} refers to an undeclared predictor")
                 if isinstance(mapping, _BinMapping):
-                    if any(
-                        kind not in (int, float, bool) for kind, _ in destinations.get(name, ())
-                    ):
-                        raise ValueError(
-                            f"{context} requires numeric destinations from earlier steps"
-                        )
+                    previous = destinations.get(name)
+                    numbers = (
+                        {key: _bin_destination_number(key[1], context) for key in previous}
+                        if previous is not None
+                        else None
+                    )
                     if any(left >= right for left, right in pairwise(mapping.edges)):
                         raise ValueError(f"{context} requires strictly increasing bin edges")
                     labels: list[Hashable] = [_label_value(label) for label in mapping.labels]
@@ -1501,7 +1524,7 @@ class TariffScorer:
                     ):
                         raise ValueError(f"{context} has invalid bin labels or missing destination")
                     self._rules.append(
-                        _BinRule(name, mapping.edges, mapping.closure, labels, missing)
+                        _BinRule(name, mapping.edges, mapping.closure, labels, missing, numbers)
                     )
                 else:
                     groups: dict[tuple[type, Hashable], Hashable] = {
@@ -1565,7 +1588,11 @@ class TariffScorer:
             if value is None:
                 values[name] = rule.missing
             elif isinstance(rule, _BinRule):
-                number = _quote_number(value, f"bin input {name!r}")
+                number = (
+                    _quote_number(value, f"bin input {name!r}")
+                    if rule.destination_numbers is None
+                    else rule.destination_numbers[_category_key(value)]
+                )
                 locate = bisect_left if rule.closure == "right" else bisect_right
                 values[name] = rule.labels[locate(rule.edges, number)]
             else:
@@ -1702,9 +1729,8 @@ def export_tariff_json(
     raw_mappings = _raw_mappings(transforms)
     required = tariff["numeric"].keys() | tariff["categorical"].keys() | raw_mappings.keys()
     fit_names = getattr(source, "feature_names_in_", getattr(glm, "feature_names_in_", None))
-    if fit_names is None:
-        fit_names = tariff["mapping"]["feature"]
-    features = [str(name) for name in fit_names if name in required]
+    names = tariff["mapping"]["feature"] if fit_names is None else fit_names
+    features = [str(name) for name in names if name in required]
     _validate_export_cases(cases, feature_units, features)
     probes, raw_categories, numeric_inputs = _quote_probes(cases, features, tariff, raw_mappings)
     for feature in numeric_inputs:
@@ -1755,7 +1781,14 @@ def export_tariff_json(
     ).hexdigest()
     tariff_json = _TariffJSON.model_validate({**document, "tariff_id": identity})
     expected_cases = _production_agreement(
-        probes, estimator, glm, tariff, raw_categories, numeric_inputs, supplied_count=len(cases)
+        probes,
+        estimator,
+        glm,
+        tariff,
+        raw_categories,
+        numeric_inputs,
+        supplied_count=len(cases),
+        fit_names=fit_names,
     )
     exposure_years = 0.5
     agreement = []

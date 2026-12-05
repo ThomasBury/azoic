@@ -193,7 +193,31 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M70 typed tariff scoring — 2026-12-05
+## Latest checkpoint — M70 pull request review — 2026-12-05
+
+[PR #33](https://github.com/ThomasBury/azoic/pull/33) delivers M69 and M70
+for the prepared 0.8.0 release. The follow-up verifies native pipelines
+with pass-through columns and a numeric text destination feeding a later
+bin. The pandas integer-category regression passed on 3.0.0, 3.0.6 and
+3.1.2. The pilot records both tariff identities and the runtime guide covers
+overflow in period cost.
+
+On Linux/Python 3.12.7, `just check` passed Ruff, Ty and 1,594 tests, with
+four skips and two expected failures. The 15 focused export and production
+tests, seven tests with pandas 3.0.0 and Pydantic 2.7.0, and the strict
+documentation build passed. Node verified 54 generated cases. Fresh wheel
+and sdist installs passed the distribution smokes, and `git diff --check`
+passed.
+
+The follow-up blob IDs are `01aae3b84d8e560f0668976961283a490e2fe890`
+for `src/azoic/tariff.py` and `b70ab7cd2e156fcca359722225f4aed3ed5734d2`
+for `tests/verify_tariff.mjs`. The verified checkout wheel has SHA-256
+`dce890d59c5bfd5efee423be18978a3d0fc3a9a7bf142f9b81a68386b541e7cb`.
+
+Verify the hosted checks and both reviews on the follow-up head before
+maintainer merge. P2 is the next pending engineering milestone.
+
+## Previous checkpoint — M70 typed tariff scoring — 2026-12-05
 
 The Python loader scores raw quote batches from `tariff.json` and verifies
 staged rates, costs and rejections against the frozen agreement cases.
