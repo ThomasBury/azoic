@@ -23,6 +23,10 @@ results and the exact next action in the checkpoint, then stop.
   Requires M69/M70; its adoption evidence joins the receiving-engine pilot.
 - ☑ Branch review fixes for standalone tariff filenames, YAML plan labels and
   tutorial claim cap precision.
+- ☐ M72 — Trace how a quote was rated with `score_with_trace`. Start from merged
+  `main` after verifying that it includes the reviewed M71 fixes.
+- ☐ M73 — Compare two saved tariff versions with `compare_versions`. Requires
+  the reviewed M71 baseline and follows the M72 handoff.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -197,24 +201,31 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — Branch review fixes — 2026-12-05
+## Latest checkpoint — M71 baseline frozen — 2026-12-05
 
 Standalone tariffs use the strict JSON reader regardless of filename. YAML
 plan saves escape U+0085 to preserve label text and `plan_id`. The visible
 and shared tutorial configurations carry the per-claim cap's full precision
 into the model card and saved YAML.
 
-All three findings reproduced in the regressions before the fixes. The 160
+The eight fixes were committed as `12daf3b0e77ec19538d6f5dbc472edb5bb0021a3`.
+On that clean checkout, `just check` passed Ruff, Ty and 1,608 tests, with four
+skips, two expected failures and 91 warnings (401.79 seconds). `just docs-build`
+and `git diff --check main...HEAD` passed. The full branch was reviewed against
+local `main` at `c5f40c79f5505c777c57c0870ad5ceadb0325bdf`.
+
+Before the freeze, all three findings reproduced in the regressions. The 160
 tariff, tariff-plan and tutorial tests passed, including Node agreement checks.
-The 14 plan tests also passed with Pydantic 2.7.0. `just check` passed Ruff,
-Ty and 1,608 tests, with four skips and two expected failures. `just docs-build`
-and `git diff --check` passed. Fresh Linux/Python 3.12 wheel and sdist smokes
-passed with compatible runtime dependencies from the local cache.
+The 14 plan tests also passed with Pydantic 2.7.0. Fresh Linux/Python 3.12 wheel
+and sdist smokes passed with compatible runtime dependencies from the local cache.
 
 Quarto 1.9.38 rendered the experiments and reporting chapters from an isolated
 freMTPL2 cache rebuild. The cleaning audit matched clipping at EUR 100,000.75,
 and the notebook and CLI model cards and saved YAML all recorded that amount.
-The next action is maintainer review of the local branch.
+
+The branch is local. The next action is explicit approval to push it and open
+the M71 pull request. After merge, verify the reviewed fixes on `main` before
+starting M72.
 
 ## Previous checkpoint — M71 versioned tariff plan — 2026-12-05
 
@@ -241,7 +252,7 @@ YAML plan in a fresh process. The verified checkout wheel has SHA-256
 `4f933f974d7dd3de1de6c67c5821a5459bd021cd0e8750f5a202c8a1d1b31801`.
 Hosted CI is unverified for this branch.
 
-No engineering milestone remains pending. P3 and the
+M71 engineering is complete. P3 and the
 [M71 adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required)
 require participants and staging access. The next action is maintainer review
 of this branch.
