@@ -35,6 +35,7 @@ from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 from itertools import chain, groupby, pairwise
 from math import exp, fsum, isfinite, log
@@ -1424,7 +1425,12 @@ def _quote_probes(cases, features, tariff, raw_mappings):
 def _label_json(value):
     kind, scalar = _category_key(value)
     if kind is int:
-        return {"type": "int", "value": str(scalar)}
+        try:
+            digits = str(scalar)
+        except ValueError:
+            # An unseen quote level can exceed Python's int-to-string digit limit.
+            digits = format(Decimal(scalar), "f")
+        return {"type": "int", "value": digits}
     if kind in (bool, float, str):
         return {"type": kind.__name__, "value": scalar}
     raise ValueError(f"typed tariff requires boolean, integer, float or text labels, got {kind}")
@@ -1470,6 +1476,7 @@ def _label_value(label: _Label) -> bool | int | float | str:
 
 @dataclass(frozen=True)
 class _BinRule:
+    step: str
     feature: str
     edges: list[float]
     closure: Literal["left", "right"]
@@ -1480,6 +1487,7 @@ class _BinRule:
 
 @dataclass(frozen=True)
 class _GroupRule:
+    step: str
     feature: str
     groups: dict[tuple[type, Hashable], Hashable]
     missing: Hashable
@@ -1507,6 +1515,14 @@ def _bin_destination_number(value, context: str) -> float:
                 f"{context} destination must be a finite number; got {value!r}"
             ) from error
     return _quote_number(value, f"{context} destination")
+
+
+def _trace_exp(value: float) -> float | None:
+    try:
+        result = exp(value)
+    except OverflowError:
+        return None
+    return result if isfinite(result) and result > 0 else None
 
 
 class TariffScorer:
@@ -1552,7 +1568,15 @@ class TariffScorer:
                     ):
                         raise ValueError(f"{context} has invalid bin labels or missing destination")
                     self._rules.append(
-                        _BinRule(name, mapping.edges, mapping.closure, labels, missing, numbers)
+                        _BinRule(
+                            step.step,
+                            name,
+                            mapping.edges,
+                            mapping.closure,
+                            labels,
+                            missing,
+                            numbers,
+                        )
                     )
                 else:
                     groups: dict[tuple[type, Hashable], Hashable] = {
@@ -1563,7 +1587,7 @@ class TariffScorer:
                         raise ValueError(f"{context} has duplicate typed group keys")
                     missing, unseen = _label_value(mapping.missing), _label_value(mapping.unseen)
                     keys = {_category_key(label) for label in (*groups.values(), missing, unseen)}
-                    self._rules.append(_GroupRule(name, groups, missing, unseen))
+                    self._rules.append(_GroupRule(step.step, name, groups, missing, unseen))
                 expected_kind = "numeric" if isinstance(mapping, _BinMapping) else "typed_category"
                 if name not in destinations and kinds[name] != expected_kind:
                     raise ValueError(f"{context} requires predictor input_kind {expected_kind!r}")
@@ -1572,7 +1596,8 @@ class TariffScorer:
         self._numeric = {term.feature: term.log_coefficient for term in tariff.numeric_terms}
         self._categorical = {
             term.feature: {
-                _category_key(_label_value(row.level)): log(row.factor) for row in term.levels
+                _category_key(_label_value(row.level)): (log(row.factor), row.factor)
+                for row in term.levels
             }
             for term in tariff.categorical_terms
         }
@@ -1598,7 +1623,9 @@ class TariffScorer:
             elif kinds[name] != "typed_category":
                 raise ValueError(f"categorical term {name!r} requires a typed category predictor")
 
-    def _score_row(self, values: dict[str, Any], exposure: float) -> tuple[float, float]:
+    def _score_row(
+        self, values: dict[str, Any], exposure: float, trace: dict[str, Any] | None = None
+    ) -> tuple[float, float]:
         for name, value in values.items():
             kind, value = _category_key(value)
             if kind not in (int, float, str, bool):
@@ -1613,8 +1640,10 @@ class TariffScorer:
         for rule in self._rules:
             name = rule.feature
             value = values[name]
+            bin_number = None
             if value is None:
-                values[name] = rule.missing
+                destination = rule.missing
+                route = "missing"
             elif isinstance(rule, _BinRule):
                 number = (
                     _quote_number(value, f"bin input {name!r}")
@@ -1622,13 +1651,45 @@ class TariffScorer:
                     else rule.destination_numbers[_category_key(value)]
                 )
                 locate = bisect_left if rule.closure == "right" else bisect_right
-                values[name] = rule.labels[locate(rule.edges, number)]
+                bin_number = locate(rule.edges, number)
+                destination = rule.labels[bin_number]
+                route = "edge"
             else:
-                values[name] = rule.groups.get(_category_key(value), rule.unseen)
+                destination = rule.groups.get(_category_key(value))
+                route = "group"
+                if destination is None:
+                    destination = rule.unseen
+                    route = "unseen"
+            values[name] = destination
+            if trace is not None:
+                trace["routing"].append(
+                    {
+                        "step": rule.step,
+                        "feature": name,
+                        "input": _quote_value_json(value),
+                        "bin_number": bin_number,
+                        "destination": _label_json(destination),
+                        "route": route,
+                    }
+                )
 
         linear = self._log_base
         for name, coefficient in self._numeric.items():
-            linear += coefficient * _quote_number(values[name], f"numeric predictor {name!r}")
+            value = values[name]
+            contribution = coefficient * _quote_number(value, f"numeric predictor {name!r}")
+            linear += contribution
+            if trace is not None:
+                trace["terms"].append(
+                    {
+                        "kind": "numeric",
+                        "feature": name,
+                        "input": _quote_value_json(value),
+                        "log_coefficient": coefficient,
+                        "contribution": contribution if isfinite(contribution) else None,
+                        "factor": _trace_exp(contribution),
+                        "running_rate": _trace_exp(linear) if self._base_rate else 0.0,
+                    }
+                )
         for name, factors in self._categorical.items():
             value = values[name]
             key = _category_key(value)
@@ -1637,7 +1698,18 @@ class TariffScorer:
                     f"categorical predictor {name!r} has no factor for "
                     f"{value!r} ({key[0].__name__})"
                 )
-            linear += factors[key]
+            log_factor, factor = factors[key]
+            linear += log_factor
+            if trace is not None:
+                trace["terms"].append(
+                    {
+                        "kind": "categorical",
+                        "feature": name,
+                        "level": _label_json(value),
+                        "factor": factor,
+                        "running_rate": _trace_exp(linear) if self._base_rate else 0.0,
+                    }
+                )
         try:
             rate = exp(linear) if self._base_rate else 0.0
         except OverflowError as error:
@@ -1647,6 +1719,8 @@ class TariffScorer:
         cost = rate * exposure
         if not isfinite(cost):
             raise ValueError("period cost must be finite")
+        if trace is not None:
+            trace.update(exposure_years=exposure, predicted_rate=rate, predicted_period_cost=cost)
         return rate, cost
 
     def score(self, quotes: pd.DataFrame, *, exposure_col: str) -> pd.DataFrame:
@@ -1656,6 +1730,23 @@ class TariffScorer:
         exposure years. Extra columns are ignored. Preserve mixed scalar types
         with object columns. A bad quote raises with its row position and index.
         """
+        return self._score(quotes, exposure_col, None)
+
+    def score_with_trace(
+        self, quotes: pd.DataFrame, *, exposure_col: str
+    ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
+        """Return scores and one JSON-compatible trace per zero-based quote row.
+
+        Each trace records the tariff ID, base rate, routing decisions, term
+        factors and running rates, exposure in years and exact scored prices.
+        See :meth:`score` for input validation and error behavior.
+        """
+        traces: list[dict[str, Any]] = []
+        return self._score(quotes, exposure_col, traces), traces
+
+    def _score(
+        self, quotes: pd.DataFrame, exposure_col: str, traces: list[dict[str, Any]] | None
+    ) -> pd.DataFrame:
         if not isinstance(quotes, pd.DataFrame):
             raise TypeError("tariff scoring requires a pandas DataFrame")
         if not quotes.columns.is_unique:
@@ -1675,7 +1766,17 @@ class TariffScorer:
                 if exposure < 0:
                     raise ValueError(f"exposure column {exposure_col!r} must be nonnegative")
                 values = dict(zip(self._features, row[:-1], strict=True))
-                scores[position] = self._score_row(values, exposure)
+                trace = None
+                if traces is not None:
+                    trace = {
+                        "row": position,
+                        "tariff_id": self._document.tariff_id,
+                        "base_rate": self._base_rate,
+                        "routing": [],
+                        "terms": [],
+                    }
+                    traces.append(trace)
+                scores[position] = self._score_row(values, exposure, trace)
             except ValueError as error:
                 raise ValueError(
                     f"quote row {position} (index {quotes.index[position]!r}): {error}"
@@ -1937,6 +2038,18 @@ class TariffPlan:
     def score(self, quotes: pd.DataFrame, *, exposure_col: str) -> pd.DataFrame:
         """Return unrounded annual rates and period costs; see :meth:`TariffScorer.score`."""
         return self._scorer.score(quotes, exposure_col=exposure_col)
+
+    def score_with_trace(
+        self, quotes: pd.DataFrame, *, exposure_col: str
+    ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
+        """Return scores and quote traces with the plan ID and business version.
+
+        See :meth:`TariffScorer.score_with_trace` for the trace contents.
+        """
+        scores, traces = self._scorer.score_with_trace(quotes, exposure_col=exposure_col)
+        for trace in traces:
+            trace.update(plan_id=self.plan_id, version=self.version)
+        return scores, traces
 
     @property
     def plan_id(self) -> str:

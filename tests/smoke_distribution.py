@@ -396,12 +396,23 @@ with tempfile.TemporaryDirectory() as folder:
         [
             sys.executable,
             "-c",
+            "import json\n"
             "import pandas as pd\n"
             "from azoic import TariffPlan\n"
             "plan = TariffPlan.load('plan.yaml')\n"
             "assert plan.version == '1.10'\n"
             "quotes = pd.read_parquet('input.parquet').assign(e=0.5)\n"
-            "plan.score(quotes, exposure_col='e').to_parquet('plan-scores.parquet')\n",
+            "scores, traces = plan.score_with_trace(quotes, exposure_col='e')\n"
+            "pd.testing.assert_frame_equal(scores, plan.score(quotes, exposure_col='e'), "
+            "rtol=0, atol=0)\n"
+            "assert len(traces) == len(quotes)\n"
+            "for i, trace in enumerate(traces):\n"
+            "    assert trace['row'] == i and trace['version'] == plan.version\n"
+            "    assert trace['plan_id'] == plan.plan_id and trace['tariff_id'] == plan.tariff_id\n"
+            "    assert trace['predicted_rate'] == scores.predicted_rate.iloc[i]\n"
+            "    assert trace['predicted_period_cost'] == scores.predicted_period_cost.iloc[i]\n"
+            "    json.dumps(trace, allow_nan=False)\n"
+            "scores.to_parquet('plan-scores.parquet')\n",
         ],
         cwd=directory,
         check=True,

@@ -15,6 +15,9 @@
   of business with the verified tariff and agreement cases. Loading recomputes
   `plan_id` and `tariff_id`, replays the agreement and scores quote batches.
   Saving escapes NEXT LINE characters in YAML and never replaces an existing file.
+- Trace a quote's price with `score_with_trace` on a standalone scorer or saved
+  tariff plan. Each trace records routing, factors, running annual rates and
+  the exact scored price for its row position.
 - `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
   duplicate JSON keys, regardless of filename.
 - The freMTPL2 experiments and reports retain the configured per-claim cap's

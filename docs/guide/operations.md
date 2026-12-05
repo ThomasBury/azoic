@@ -933,6 +933,46 @@ Scoring returns the same unrounded annual rates and period costs as
 `tariff` and `agreement` objects to `tariff.json` and `agreement.json` and run
 the reference verifier or the receiving engine on them.
 
+### Trace how a quote was rated
+
+Use `score_with_trace` to see which rules and factors produced a quote's
+price. For a half-year quote with a base rate of EUR 100, a routed age factor
+of 1.5 and all other factors equal to 1, the running annual rate reaches
+EUR 150 and the period cost is EUR 75.
+
+```python
+import json
+
+import pandas as pd
+
+from azoic import TariffPlan
+
+plan = TariffPlan.load("private-motor-2027.1.json")
+quote = pd.read_parquet("synthetic-cases.parquet").head(1).assign(exposure_years=0.5)
+scores, traces = plan.score_with_trace(quote, exposure_col="exposure_years")
+print(json.dumps(traces[0], indent=2, allow_nan=False))
+```
+
+The `scores` DataFrame matches `score`. Each trace identifies its quote by
+zero-based row position and records the `tariff_id`, `plan_id` and `version`.
+The same method on a standalone scorer from `load_tariff_json` records the
+`tariff_id` alone.
+
+Read `routing` in order to follow each rule's tagged input and destination.
+Routes are `edge` for a bin lookup, `group` for a matching category, `missing`
+for missing input, and `unseen` for an unmatched category. A bin lookup reports
+a zero-based `bin_number`. Other routes report `null` for that field, and a
+missing input appears as `null`.
+
+Read `terms` to follow the annual rate from the exported `base_rate`, which
+already reflects any applied calibration. Numeric terms show the log
+coefficient, its product with the input (`contribution`) and the exponentiated
+factor. Categorical terms show the tagged level and its stored factor.
+Each `running_rate` comes from the accumulated log rate. Unrepresentable
+contributions, numeric factors and running rates appear as `null`. A zero
+base gives a zero running rate. The trace ends with `exposure_years` and the
+exact unrounded `predicted_rate` and `predicted_period_cost`.
+
 ## Operational checklist
 
 - Preserve the config, data fingerprint, and generated report together.

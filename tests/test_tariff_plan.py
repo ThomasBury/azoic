@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from itertools import product
 from pathlib import Path
@@ -16,7 +17,7 @@ from sklearn.pipeline import Pipeline
 import azoic.tariff
 from azoic.models import RiskGLM
 from azoic.preprocessing import AutoBinner, AutoGrouper
-from azoic.tariff import TariffPlan, export_tariff_json, load_tariff_json
+from azoic.tariff import TariffPlan, export_tariff_json, load_tariff_json, revise_tariff
 from tests.test_tariff import _check_node_tariff
 
 LABELS = [True, 2, "2", 2**53, 2**53 + 1]
@@ -30,19 +31,28 @@ BUSINESS = {
 
 def _quotes() -> pd.DataFrame:
     zone = pd.Series([*LABELS, 2.0, "unseen", None], dtype=object)
-    age = [29.0, 30.0, np.nextafter(30.0, np.inf), 31.0, 30.0, np.nan, 25.0, 40.0]
+    age = [
+        np.nextafter(30.0, -np.inf),
+        30.0,
+        np.nextafter(30.0, np.inf),
+        31.0,
+        30.0,
+        np.nan,
+        25.0,
+        40.0,
+    ]
     return pd.DataFrame(
         {"zone": zone, "age": age, "years": [0.5, 1.0, 0.25, 0.0, 1.0, 0.5, 2.0, 0.1]}
     )
 
 
 @pytest.fixture
-def exported(tmp_path) -> Path:
+def fitted_motor():
     training = pd.DataFrame(product(LABELS, [29.0, 30.0, 31.0]), columns=["zone", "age"])
     targets = training.zone.map(dict(zip(LABELS, [1.0, 2.0, 3.0, 4.0, 5.0], strict=True))) * (
         np.where(training.age < 30, 55.0, 70.0)
     )
-    fitted = Pipeline(
+    return Pipeline(
         [
             (
                 "bins",
@@ -71,9 +81,16 @@ def exported(tmp_path) -> Path:
             ("glm", RiskGLM(link="log", family="poisson")),
         ]
     ).fit(training, targets)
+
+
+@pytest.fixture
+def exported(fitted_motor, tmp_path) -> Path:
     cases = pd.DataFrame({"zone": pd.Series([*LABELS, 2.0, None], dtype=object)}).assign(age=29.0)
     return export_tariff_json(
-        fitted, tmp_path / "typed", cases=cases, feature_units={"zone": "category", "age": "years"}
+        fitted_motor,
+        tmp_path / "typed",
+        cases=cases,
+        feature_units={"zone": "category", "age": "years"},
     )
 
 
@@ -98,6 +115,8 @@ def test_plan_round_trips_json_and_yaml_without_the_source_bundle(exported, tmp_
     shutil.rmtree(exported.parent)
 
     loaded = [TariffPlan.load(json_path), TariffPlan.load(yaml_path)]
+    quotes = _quotes().set_axis(["repeated"] * len(expected))
+    original_scores, original_traces = plan.score_with_trace(quotes, exposure_col="years")
     for reopened in loaded:
         assert reopened.plan_id == plan.plan_id
         assert reopened.to_dict() == plan.to_dict()
@@ -105,11 +124,72 @@ def test_plan_round_trips_json_and_yaml_without_the_source_bundle(exported, tmp_
         pd.testing.assert_frame_equal(
             reopened.score(_quotes(), exposure_col="years"), expected, rtol=0, atol=0
         )
+        scores, traces = reopened.score_with_trace(quotes, exposure_col="years")
+        pd.testing.assert_frame_equal(
+            scores, reopened.score(quotes, exposure_col="years"), rtol=0, atol=0
+        )
+        pd.testing.assert_frame_equal(scores, original_scores, rtol=0, atol=0)
+        assert traces == original_traces
+        assert len(traces) == len(quotes)
+        assert [trace["routing"][0]["bin_number"] for trace in traces[:3]] == [0, 1, 1]
+        for i, trace in enumerate(traces):
+            assert (trace["row"], trace["tariff_id"], trace["plan_id"], trace["version"]) == (
+                i,
+                reopened.tariff_id,
+                reopened.plan_id,
+                reopened.version,
+            )
+            assert "index" not in trace
+            assert trace["predicted_rate"] == scores.predicted_rate.iloc[i]
+            assert trace["predicted_period_cost"] == scores.predicted_period_cost.iloc[i]
+            json.dumps(trace, allow_nan=False)
     np.testing.assert_array_equal(
         expected.predicted_period_cost, expected.predicted_rate * _quotes().years
     )
-    with pytest.raises(ValueError, match=r"row 0 .*'age' must be a finite number"):
-        loaded[1].score(_quotes().assign(age=np.inf), exposure_col="years")
+    rejected = quotes.assign(age=np.inf)
+    with pytest.raises(ValueError, match=r"row 0 .*'age' must be a finite number") as error:
+        loaded[1].score(rejected, exposure_col="years")
+    with pytest.raises(ValueError) as traced_error:
+        loaded[1].score_with_trace(rejected, exposure_col="years")
+    assert str(error.value) == str(traced_error.value)
+
+
+def test_operations_quote_trace_example(fitted_motor, tmp_path, monkeypatch, capsys):
+    cases = pd.DataFrame({"zone": [2], "age": [30.0]})
+    revised = revise_tariff(fitted_motor, [], recalibrate=False)
+    revised.tariff["base_rate"] = 100.0
+    binned = fitted_motor.named_steps["bins"].transform(cases)
+    upper_age = binned["age"].iloc[0]
+    for feature, levels in revised.tariff["categorical"].items():
+        for level in levels:
+            levels[level] = 1.5 if feature == "age" and level == upper_age else 1.0
+    path = export_tariff_json(
+        revised, tmp_path / "typed", cases=cases, feature_units={"zone": "category", "age": "years"}
+    )
+    plan = TariffPlan.from_export(path, **{**BUSINESS, "version": "2027.1"})
+    plan.save(tmp_path / "private-motor-2027.1.json")
+    cases.to_parquet(tmp_path / "synthetic-cases.parquet", index=False)
+    guide = (Path(__file__).parents[1] / "docs" / "guide" / "operations.md").read_text()
+    section = guide.split("### Trace how a quote was rated", 1)[1]
+    snippet = re.search(r"```python\n(.*?)\n```", section, flags=re.DOTALL).group(1)
+    monkeypatch.chdir(tmp_path)
+    namespace = {}
+    exec(snippet, namespace)
+
+    (trace,) = namespace["traces"]
+    assert json.loads(capsys.readouterr().out) == trace
+    quotes = cases.assign(exposure_years=0.5)
+    pd.testing.assert_frame_equal(
+        namespace["scores"], plan.score(quotes, exposure_col="exposure_years"), rtol=0, atol=0
+    )
+    assert trace["routing"][0]["route"] == "edge"
+    assert trace["routing"][0]["bin_number"] == 1
+    assert trace["base_rate"] == 100.0
+    age = next(term for term in trace["terms"] if term["feature"] == "age")
+    assert age["factor"] == 1.5
+    assert trace["predicted_rate"] == pytest.approx(150, rel=1e-12, abs=0)
+    assert trace["exposure_years"] == 0.5
+    assert trace["predicted_period_cost"] == pytest.approx(75, rel=1e-12, abs=0)
 
 
 def test_standalone_tariff_reads_json_regardless_of_filename(exported, tmp_path):

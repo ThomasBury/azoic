@@ -23,8 +23,8 @@ results and the exact next action in the checkpoint, then stop.
   Requires M69/M70; its adoption evidence joins the receiving-engine pilot.
 - ☑ Branch review fixes for standalone tariff filenames, YAML plan labels and
   tutorial claim cap precision.
-- ☐ M72 — Trace how a quote was rated with `score_with_trace`. Start from merged
-  `main` after verifying that it includes the reviewed M71 fixes.
+- ☑ [M72 — Trace how a quote was rated](../docs/guide/operations.md#trace-how-a-quote-was-rated)
+  with `score_with_trace`.
 - ☐ M73 — Compare two saved tariff versions with `compare_versions`. Requires
   the reviewed M71 baseline and follows the M72 handoff.
 
@@ -201,7 +201,32 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M71 baseline frozen — 2026-12-05
+## Latest checkpoint — M72 quote traces — 2026-12-05
+
+Started from `main` at `d780ffdcb00cf86c6b473c1ac01d063fb32f2c7f` after
+verifying that it matches GitHub `main` and contains the reviewed M71 fixes
+from both `12daf3b0e77ec19538d6f5dbc472edb5bb0021a3` and
+`9525e0eb51439c348a11c18afa6d8dcab8f0ce89`.
+
+The standalone scorer and saved plans now return row-position traces through
+the shared scoring path. The arithmetic regressions passed, including overflow
+and underflow of a running rate followed by a finite final price. The extracted
+operations example passed against a saved plan and reproduced EUR 75 for a
+half-year quote. All 136 focused tariff and plan tests passed, including Node
+agreement checks. The final `just check` passed Ruff, Ty and 1,614 tests, with
+four skips, two expected failures and 92 warnings (312.59 seconds).
+`just docs-build` and `git diff --check` passed.
+
+Fresh Linux/Python 3.12.7 wheel and sdist installs passed `uv pip check` and
+the full distribution smokes, including exact score parity and strict JSON
+traces from a saved plan in a fresh process. The installs resolved compatible
+runtime versions from the local cache. The build reported that uv 0.12.15 is
+outside the declared backend version range and produced both artifacts.
+
+M72 is ready for local review. The next engineering milestone is M73, comparing
+two saved plans with `compare_versions`.
+
+## Previous checkpoint — M71 baseline frozen — 2026-12-05
 
 Standalone tariffs use the strict JSON reader regardless of filename. YAML
 plan saves escape U+0085 to preserve label text and `plan_id`. The visible
@@ -223,7 +248,7 @@ Quarto 1.9.38 rendered the experiments and reporting chapters from an isolated
 freMTPL2 cache rebuild. The cleaning audit matched clipping at EUR 100,000.75,
 and the notebook and CLI model cards and saved YAML all recorded that amount.
 
-[PR #35](https://github.com/ThomasBury/azoic/pull/35) is open. The follow-up
+[PR #35](https://github.com/ThomasBury/azoic/pull/35) merged into `main`. The follow-up
 hashes the validated tariff at export so integer and float inputs that normalize
 to the same value get the same ID. The regression reproduced the failure with
 zero and positive integer base rates. The operations guide explains how to
@@ -233,9 +258,9 @@ The follow-up passed all 132 tariff and tariff-plan tests, including the Node
 agreement checks. `just check` passed Ruff, Ty and 1,610 tests, with four skips
 and two expected failures. `just docs-build` and `git diff --check` passed.
 
-Next, verify CI and both bot reviews for the final PR commit and leave it open
-for maintainer merge. Verify the reviewed fixes on merged `main` before starting
-M72.
+All nine final-head CI jobs passed. Codex found no issues on the final commit.
+The initial CodeRabbit findings were addressed and resolved. CodeRabbit reported
+that the free review allowance was exhausted for the final commit.
 
 [P2 and M71 implementation checkpoints](archive/p2-m71-checkpoints.md) preserve
 the loss-basis rendering checks, tariff plan tests and distribution evidence.

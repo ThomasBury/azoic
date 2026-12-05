@@ -44,6 +44,21 @@ def _check_node_tariff(directory):
         )
 
 
+def _assert_traced_scores(scorer, quotes):
+    actual, traces = scorer.score_with_trace(quotes, exposure_col="years")
+    pd.testing.assert_frame_equal(
+        actual, scorer.score(quotes, exposure_col="years"), rtol=0, atol=0
+    )
+    assert len(traces) == len(quotes)
+    for row, trace in enumerate(traces):
+        assert trace["row"] == row
+        assert trace["predicted_rate"] == actual.predicted_rate.iloc[row]
+        assert trace["predicted_period_cost"] == actual.predicted_period_cost.iloc[row]
+        assert trace["exposure_years"] == quotes.years.iloc[row]
+        json.dumps(trace, allow_nan=False)
+    return traces
+
+
 def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch):
     from itertools import product
 
@@ -164,8 +179,12 @@ def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch)
                 "insured_cents-missing",
                 "insured_cents-nonfinite",
             }
-            with pytest.raises(ValueError, match=r"quote row 0 .*must be a finite number"):
-                scorer.score(frame.assign(years=case["exposure_years"]), exposure_col="years")
+            rejected = frame.assign(years=case["exposure_years"])
+            with pytest.raises(ValueError, match=r"quote row 0 .*must be a finite number") as error:
+                scorer.score(rejected, exposure_col="years")
+            with pytest.raises(ValueError) as traced_error:
+                scorer.score_with_trace(rejected, exposure_col="years")
+            assert str(traced_error.value) == str(error.value)
         else:
             rate = fitted.predict(frame)[0]
             assert case["expected_rate"] == pytest.approx(rate, rel=1e-12, abs=0)
@@ -180,6 +199,46 @@ def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch)
     np.testing.assert_allclose(
         scores.predicted_period_cost, np.asarray(rates) * quotes.years, rtol=1e-12, atol=0
     )
+    traces = _assert_traced_scores(scorer, quotes)
+    assert all(trace["tariff_id"] == tariff["tariff_id"] for trace in traces)
+    assert traces[0]["base_rate"] == tariff["base_rate"]
+    assert "plan_id" not in traces[0] and "version" not in traces[0] and "index" not in traces[0]
+    typed_inputs = [trace["routing"][2]["input"] for trace in traces[: len(raw)]]
+    assert typed_inputs == [*expected_labels, {"type": "float", "value": 2.0}, None]
+    assert [trace["routing"][2]["route"] for trace in traces[: len(raw)]] == [
+        *["group"] * 5,
+        "unseen",
+        "missing",
+    ]
+    terms = traces[0]["terms"]
+    assert [(term["kind"], term["feature"]) for term in terms] == [
+        ("numeric", "insured_cents"),
+        *(("categorical", term["feature"]) for term in tariff["categorical_terms"]),
+    ]
+    expected_contribution = fitted[-1].coef_[numeric_index] * 1e10
+    assert terms[0]["input"] == {"type": "float", "value": 1e10}
+    assert terms[0]["log_coefficient"] == fitted[-1].coef_[numeric_index]
+    assert terms[0]["contribution"] == expected_contribution
+    assert terms[0]["factor"] == pytest.approx(np.exp(expected_contribution), rel=1e-12, abs=0)
+    running_rate = tariff["base_rate"] * np.exp(expected_contribution)
+    assert terms[0]["running_rate"] == pytest.approx(running_rate, rel=1e-12, abs=0)
+    for term, stored in zip(terms[1:], tariff["categorical_terms"], strict=True):
+        factor = next(row["factor"] for row in stored["levels"] if row["level"] == term["level"])
+        assert term["factor"] == factor
+        running_rate *= factor
+        assert term["running_rate"] == pytest.approx(running_rate, rel=1e-12, abs=0)
+    assert terms[-1]["running_rate"] == traces[0]["predicted_rate"]
+
+    unseen = raw.iloc[[0, 0, 0]].copy()
+    unseen["zone"] = np.array([np.inf, -np.inf, 10**5000], dtype=object)
+    unseen_traces = _assert_traced_scores(scorer, unseen.assign(years=0.5))
+    decisions = [trace["routing"][2] for trace in unseen_traces]
+    assert all(decision["route"] == "unseen" for decision in decisions)
+    assert [decision["input"] for decision in decisions] == [
+        {"type": "nonfinite", "value": "inf"},
+        {"type": "nonfinite", "value": "-inf"},
+        {"type": "int", "value": "1" + "0" * 5000},
+    ]
 
     before = {item.name: item.read_bytes() for item in path.parent.iterdir()}
     write = Path.write_text
@@ -359,10 +418,43 @@ def test_typed_tariff_verifies_ordered_pipeline_with_numeric_text_destinations(
     agreement = json.loads((path.parent / "agreement.json").read_text())
     assert [feature["name"] for feature in document["features"]] == ["grade"]
     assert all(case["input"].keys() == {"grade"} for case in agreement["cases"])
-    scores = load_tariff_json(path).score(quotes.assign(years=0.5), exposure_col="years")
+    scorer = load_tariff_json(path)
+    quotes = quotes.assign(years=0.5)
+    scores = scorer.score(quotes, exposure_col="years")
     expected = fitted.predict(full_quotes)
     assert expected[0] != expected[1]
     np.testing.assert_allclose(scores.predicted_rate, expected, rtol=1e-12, atol=0)
+    traces = _assert_traced_scores(scorer, quotes)
+    for trace, route, raw_input, intermediate, bin_number in zip(
+        traces,
+        ["group", "group", "missing", "unseen"],
+        ["a", "b", None, "unknown"],
+        ["١_٠٠٠", "2e3", "١_٠٠٠", "2e3"],
+        [0, 1, 0, 1],
+        strict=True,
+    ):
+        destination = {"type": "str", "value": intermediate}
+        assert trace["routing"] == [
+            {
+                "step": "group",
+                "feature": "grade",
+                "input": None if raw_input is None else {"type": "str", "value": raw_input},
+                "bin_number": None,
+                "destination": destination,
+                "route": route,
+            },
+            {
+                "step": "bin",
+                "feature": "grade",
+                "input": destination,
+                "bin_number": bin_number,
+                "destination": document["transformations"][1]["features"]["grade"]["labels"][
+                    bin_number
+                ],
+                "route": "edge",
+            },
+        ]
+        assert trace["terms"][0]["level"] == trace["routing"][-1]["destination"]
     _check_node_tariff(path.parent)
 
     document["transformations"][0]["features"]["grade"]["missing"]["value"] = "1e999"
@@ -451,12 +543,29 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
     np.testing.assert_allclose(scores.predicted_rate, [100, 200, 200], rtol=1e-12, atol=0)
     np.testing.assert_allclose(scores.predicted_period_cost, [50, 25, 0], rtol=1e-12, atol=0)
     pd.testing.assert_index_equal(scores.index, quotes.index)
-    assert scorer.score(quotes.iloc[:0], exposure_col="years").empty
+    traces = _assert_traced_scores(scorer, quotes)
+    assert [
+        (trace["routing"][0]["bin_number"], trace["routing"][0]["route"]) for trace in traces
+    ] == [
+        (0, "edge"),
+        (1, "edge"),
+        (None, "missing"),
+    ]
+    assert traces[2]["routing"][0]["input"] is None
+    assert traces[2]["routing"][0]["destination"] == high
+    assert traces[2]["predicted_period_cost"] == 0
+    assert _assert_traced_scores(scorer, quotes.iloc[:0]) == []
     with pytest.raises(ValueError, match=r"missing required columns: \['age'\]"):
         scorer.score(quotes.drop(columns="age"), exposure_col="years")
     for exposure in (-1.0, np.inf, "0.5", True):
-        with pytest.raises(ValueError, match=r"row 0 \(index 'edge'\): exposure column 'years'"):
-            scorer.score(quotes.assign(years=exposure), exposure_col="years")
+        rejected = quotes.assign(years=exposure)
+        with pytest.raises(
+            ValueError, match=r"row 0 \(index 'edge'\): exposure column 'years'"
+        ) as error:
+            scorer.score(rejected, exposure_col="years")
+        with pytest.raises(ValueError) as traced_error:
+            scorer.score_with_trace(rejected, exposure_col="years")
+        assert str(traced_error.value) == str(error.value)
     with pytest.raises(ValueError, match=r"index 'edge'.*'age' must be a finite number"):
         scorer.score(quotes.assign(age="30"), exposure_col="years")
 
@@ -489,6 +598,66 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
         path.write_text(json.dumps(document | updates))
         with pytest.raises(ValueError, match=message):
             load_tariff_json(path)
+
+
+@pytest.mark.parametrize(
+    ("base", "x", "factor", "contribution", "expected"),
+    [
+        (1.0, 400.0, 1e-300, 800.0, 2.7263745721125666e47),
+        (1.0, -400.0, 1e300, -800.0, 3.667874584177687e-48),
+        (0.0, 1e308, 1.0, None, 0.0),
+    ],
+)
+def test_quote_trace_preserves_final_rate_when_an_intermediate_cannot_be_represented(
+    tmp_path, base, x, factor, contribution, expected
+):
+    level = {"type": "str", "value": "known"}
+    document = {
+        "format": "azoic.tariff.1",
+        "model": None,
+        "features": [
+            {"name": "x", "input_kind": "numeric", "unit": "units"},
+            {"name": "category", "input_kind": "typed_category", "unit": "category"},
+        ],
+        "loss_basis": {
+            "currency": "EUR",
+            "observation_period": None,
+            "claim_valuation_basis": None,
+            "adjustments": [],
+        },
+        "prediction_unit": "claim currency per exposure year",
+        "base_rate": base,
+        "numeric_terms": [{"feature": "x", "log_coefficient": 2.0}],
+        "categorical_terms": [
+            {"feature": "category", "levels": [{"level": level, "factor": factor}]}
+        ],
+        "transformations": [],
+    }
+    document["tariff_id"] = _document_id(document, "tariff_id")
+    path = tmp_path / "tariff.json"
+    path.write_text(json.dumps(document))
+    scorer = load_tariff_json(path)
+    quotes = pd.DataFrame({"x": [x], "category": ["known"], "years": [0.5]})
+    (trace,) = _assert_traced_scores(scorer, quotes)
+    assert trace["routing"] == []
+    assert trace["terms"][0] == {
+        "kind": "numeric",
+        "feature": "x",
+        "input": {"type": "float", "value": x},
+        "log_coefficient": 2.0,
+        "contribution": contribution,
+        "factor": None,
+        "running_rate": None if base else 0.0,
+    }
+    assert trace["terms"][1] == {
+        "kind": "categorical",
+        "feature": "category",
+        "level": level,
+        "factor": factor,
+        "running_rate": trace["predicted_rate"],
+    }
+    assert trace["predicted_rate"] == pytest.approx(expected, rel=1e-12, abs=0)
+    assert trace["predicted_period_cost"] == pytest.approx(expected * 0.5, rel=1e-12, abs=0)
 
 
 def _fit_glm(n: int = 2000, seed: int = 42, **glm_kwargs) -> tuple[RiskGLM, pd.DataFrame]:
