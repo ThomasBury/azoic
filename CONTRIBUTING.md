@@ -43,10 +43,6 @@ and may fetch real data. Automated tests use synthetic data without network acce
 Only source documents belong in Git; generated sites, tutorial HTML, caches,
 portfolio data, workbooks, reports and MLflow state remain ignored.
 
-With Node.js on PATH, the tariff export tests also run the independent
-`tests/verify_tariff.mjs` reader against the generated JSON files. The Linux
-validation job requires Node.js.
-
 The [Pages workflow](.github/workflows/docs.yml) restores a checksum-pinned
 [freMTPL2 snapshot](https://github.com/ThomasBury/azoic/releases/download/v0.7.1/fremtpl2-openml-v1.tar.gz)
 before rendering. The archive contains the raw ARFF files and OpenML metadata

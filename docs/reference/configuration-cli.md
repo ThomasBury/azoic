@@ -577,10 +577,7 @@ The membership JSON contains a `final_test` list saved before experimentation.
 it freezes preprocessing and refits selected settings on the original full
 portfolio, then reapplies approved factors and calibration policy.
 `export-production --run --cases --units --out` writes a new production GLM
-handoff directory without fitting, distilling or recalibrating. Use
-`--format json` for the [standalone typed tariff](../guide/operations.md#export-a-standalone-typed-tariff).
-The default `--format bundle` includes the workbook, saved artifact and audit
-specification.
+handoff directory without fitting, distilling or recalibrating.
 
 The new saved outputs and bundle directories must not already exist. Input and
 write failures produce parameter errors. These commands take saved artifacts,

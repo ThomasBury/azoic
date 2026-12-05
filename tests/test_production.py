@@ -753,81 +753,23 @@ def test_cli_final_refit_and_handoff(journey, tmp_path, monkeypatch):
     (tmp_path / "units.json").write_text(json.dumps({"driver_age": "years", "region": "category"}))
     with monkeypatch.context() as blocked:
         blocked.setattr(RiskGLM, "fit", reject)
-        for folder, options, filename in (
-            ("bundle", [], "specification.json"),
-            ("typed", ["--format", "json"], "tariff.json"),
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "export-production",
-                    "--run",
-                    str(production_path),
-                    "--cases",
-                    str(tmp_path / "cases.parquet"),
-                    "--units",
-                    str(tmp_path / "units.json"),
-                    "--out",
-                    str(tmp_path / folder),
-                    *options,
-                ],
-            )
-            assert result.exit_code == 0, result.output
-            assert (tmp_path / folder / filename).is_file()
-            assert result.output.strip().endswith(filename)
-    assert not load_run(source)[0].final_evaluation
-
-
-def test_typed_production_bundle_omits_audit_metadata(journey, tmp_path, monkeypatch):
-    full, _, _, original, _ = journey
-    full = full.assign(record_id=[f"private-member-marker-{i}" for i in range(len(full))])
-    development, final = full.iloc[:480], full.iloc[480:]
-    config = original.config.model_copy(deep=True)
-    config.data_path = "/internal/private-path-marker/portfolio.parquet"
-    config.spec.claim_valuation_basis = "Recorded paid loss"
-    config.spec.adjustments = ["Capped per individual claim"]
-    config.spec.observation_period = "Synthetic policy year"
-    run, models = run_experiment(config, df=development, return_estimators=True)
-    run, models = evaluated((full, development, final, run, models))
-    production, fitted = refit_production(
-        run, models, df=full, rationale="private-rationale-marker"
-    )
-    cases = pd.DataFrame({"driver_age": [30.0], "region": ["urban"]})
-    units = {"driver_age": "years", "region": "category"}
-
-    monkeypatch.setattr(RiskGLM, "fit", reject)
-    monkeypatch.setattr("azoic.tariff.recalibrate_for_total", reject)
-    monkeypatch.setattr("azoic.tariff._write_tariff_workbook", reject)
-    monkeypatch.setattr("azoic.workflow.save_run", reject)
-    with pytest.raises(ValueError, match="explicit production-refit"):
-        export_production(
-            run, models, cases=cases, feature_units=units, out=tmp_path / "bad", format="json"
+        result = runner.invoke(
+            app,
+            [
+                "export-production",
+                "--run",
+                str(production_path),
+                "--cases",
+                str(tmp_path / "cases.parquet"),
+                "--units",
+                str(tmp_path / "units.json"),
+                "--out",
+                str(tmp_path / "bundle"),
+            ],
         )
-    path = export_production(
-        production, fitted, cases=cases, feature_units=units, out=tmp_path / "typed", format="json"
-    )
-    assert {file.name for file in path.parent.iterdir()} == {
-        "tariff.json",
-        "tariff.schema.json",
-        "agreement.json",
-    }
-    for file in path.parent.iterdir():
-        payload = file.read_text()
-        for marker in ("private-member-marker", "private-path-marker", "private-rationale-marker"):
-            assert marker not in payload
-    tariff = json.loads(path.read_text())
-    assert tariff["model"] == "glm"
-    assert tariff["loss_basis"] == {
-        "currency": "EUR",
-        "observation_period": "Synthetic policy year",
-        "claim_valuation_basis": "Recorded paid loss",
-        "adjustments": ["Capped per individual claim"],
-    }
-    assert {field["name"]: field["unit"] for field in tariff["features"]} == units
-    agreement = json.loads((path.parent / "agreement.json").read_text())
-    assert agreement["cases"][0]["expected_rate"] == pytest.approx(
-        fitted["glm"].predict(cases)[0], rel=1e-12, abs=0
-    )
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "bundle/specification.json").exists()
+    assert not load_run(source)[0].final_evaluation
 
 
 @pytest.mark.parametrize("command", ["evaluate-final", "refit-production", "export-production"])

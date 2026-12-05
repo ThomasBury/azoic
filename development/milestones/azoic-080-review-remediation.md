@@ -24,18 +24,6 @@
   [Shared configuration](../../examples/_shared.qmd#L204) ·
   [Diagnostics](../../examples/03-diagnostics.qmd#L245) ·
   [Frequency–severity](../../examples/06-frequency-severity.qmd#L252)
-- **M69/M70. The production JSON can change prices across runtimes.** At
-  `ae9638d`, Node decoded integer `2` and float `2.0` as the same value.
-  The float quote took the known route and returned €100.01 instead of
-  €299.98. Adjacent integer labels above the safe integer range also
-  collided. The generated self-test still passed after a tenfold change
-  to the JSON base rate because it scored with the saved Python model.
-  A fitted tariff with labels `2.0` and `4.0` could score in Python but
-  failed export at the Excel cell check. The JSON also included holdout
-  record IDs and the internal data path. The probe builder independently
-  inferred one-row pandas dtypes, which made a boolean fallback quote
-  fail even though it scored in an object-typed batch.
-  [Export and agreement implementation](../../src/azoic/tariff.py)
 - **P3. The outstanding evidence requires people and an actual engine.** The
   target reconciliation establishes recorded cost on retained policies.
   Missing costs, the sensitivity of the pricing decision, unaided use, and
@@ -44,10 +32,10 @@
 
 ## Revised plan
 
-Deliver P1, P2, M69 and M70 as separate engineering milestones in the
-[recorded order](../README.md#current-focus). Recruitment and the actuarial
-study can proceed independently. Use a P1-verified revision for the M62
-workbook tasks and an M70-verified revision for the receiving-engine pilot.
+Deliver P1 and P2 as separate engineering milestones, in that order. Finish
+each milestone's checks and record the result before starting the next.
+Recruitment and the actuarial study can proceed independently. Use a
+P1-verified export revision for the workbook tasks and receiving-engine pilot.
 
 ### P1. Verify the workbook from raw quote inputs
 
@@ -120,70 +108,6 @@ Verify that training membership, targets, weights and prediction scales stay the
 same. Run the tutorial tests, `just check`, `just docs-build` and
 `git diff --check`. Keep rendered files and source data out of Git.
 
-### M69. Export a standalone typed tariff
-
-1. Reuse the fitted tariff extraction for the workbook and a JSON-only
-   bundle. Provide a Python export for frozen log-link GLMs and their native
-   preprocessing and revised tariffs. For the selected production refit,
-   add `format="json"` to `export_production` and `--format json` to
-   `azoic export-production`. Keep the existing bundle as the default.
-   Export frozen coefficients, mappings and the final base rate without
-   fitting or recalibrating. Apply Excel representability checks only to
-   workbook delivery.
-2. Write `tariff.json`, `tariff.schema.json` and `agreement.json` to a new
-   directory. Use the format `azoic.tariff.1` and generate a Draft 2020-12
-   schema from strict Pydantic models. Tag categorical keys, destinations
-   and quote inputs. Use decimal strings for integer labels, finite JSON
-   numbers for float labels, and `null` for missing input. Preserve
-   ordered transformations, exact bin edges, closure,
-   explicit missing and unseen routes, factors and continuous log
-   coefficients. Include tariff identity, predictor units, available
-   currency and loss basis, and annual-rate units. Keep membership IDs,
-   internal paths, run configuration and fitted Python objects in the
-   existing audit workflow.
-3. Generate synthetic agreement cases from the frozen scorer and preserve
-   raw scalar types when building comparison frames. Document the scoring
-   order, including the sum in log space before exponentiation, the
-   zero-base case after input validation, and period cost as the unrounded
-   annual rate times exposure in years. Publish only after staged JSON
-   readback and validation succeed, preserving earlier output on failure.
-
-**Done when** an independent schema validator accepts the generated
-tariff, and the fixture preserves `true`, `2`, `2.0`, `"2"` and adjacent
-large integer labels across serialization. A tariff with integral float
-categories exports to JSON even when its workbook is rejected. Test
-single-row and batch probe agreement, amended factors and calibration
-applied once, and use synthetic marker IDs and paths to verify their
-absence from the bundle. Run the existing workbook and production tests,
-`just check`, `just docs-build` and `git diff --check`. Document the
-format version and CLI option.
-
-### M70. Score and verify the exported tariff
-
-1. Provide a Python loader and DataFrame batch recipe that use only the
-   typed tariff file. Show an actuary how to inspect factors and reproduce
-   annual rates and fractional-year costs. Validate the format version,
-   schema and scoring invariants such as ordered edges, unique typed keys
-   and valid destinations. Report malformed inputs and unmatched raw
-   levels with actionable errors, while following declared fallback routes.
-2. Reopen the staged tariff and score exported agreement cases before
-   delivery. Compare rates and explicit rejections with the frozen
-   scorer. In Linux CI, run a small independent reader using Node's
-   standard library against the exported tariff and cases. Both readers
-   use the same scoring contract and run with the data files alone.
-
-**Done when** both readers agree at `rtol=1e-12`, `atol=0` on unrounded
-annual rates and period costs and exactly on accept/reject outcomes.
-Cover both interval closures and adjacent values, known and unseen typed
-categories, missing and nonfinite inputs, a large continuous input, a
-zero base, revised factors, and a part-year quote. Changing a staged
-coefficient or route that affects an agreement case must stop delivery
-and preserve earlier artifacts. Run the focused export tests, installed
-distribution smokes, `just check`, `just docs-build` and
-`git diff --check`. Record the verified revision and use it for the
-existing receiving-engine pilot. Scope any vendor adapter after the pilot
-identifies an importer and a concrete need.
-
 ### P3. Collect the pricing and handoff evidence
 
 Estimated effort is several practitioner days after participants and staging
@@ -212,7 +136,12 @@ are available. Record each outcome under its existing protocol.
    retests. Preserve the existing rule that a senior rejection can pass the
    review task while withholding production approval.
    [Observation protocol](../README.md#m62-observation-protocol)
-3. **Receiving-engine pilot.** Run the existing pilot on the M70-verified
-   tariff. Close when the workbook reviewer and receiving engineer reproduce
-   the frozen rates, period costs and rejections on blind synthetic quotes.
+3. **Receiving-engine pilot.** Secure a pricing reviewer, a receiving engineer
+   and access to their staging quoting engine. Freeze one verified bundle and
+   synthetic quote set. Collect the reviewer's workbook prices and the
+   engineer's staging results independently before disclosing reference
+   values. Include boundary neighbors, typed routes, documented rejections,
+   and a part-year quote. Close when both independently agree with the
+   frozen annual rates and period costs at the bundle tolerance, with
+   versions, discrepancies and any reruns recorded under ignored `evidence/`.
    [Pilot protocol](tariff-acceptance.md#receiving-engine-pilot)

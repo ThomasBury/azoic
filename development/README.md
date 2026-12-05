@@ -17,14 +17,11 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
 - ☑ [P1 — Verify the workbook from raw quote inputs](milestones/azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
 - ☐ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
-- ☑ [M69 — Export a standalone typed tariff](milestones/azoic-080-review-remediation.md#m69-export-a-standalone-typed-tariff).
-- ☑ [M70 — Score and verify the exported tariff](milestones/azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
 Recruitment can begin now, and the study can begin once a pricing actuary is
-available. The M62 workbook tasks require P1. The receiving-engine pilot
-requires M70.
+available. The workbook tasks and pilot use a revision that passes P1.
 
 ## Completed work and ongoing observations
 
@@ -85,7 +82,7 @@ requires M70.
 | M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below on the P1-verified revision, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
-| External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. Deployment and rollback are downstream responsibilities. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Complete the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) after P1. Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
@@ -193,94 +190,7 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M70 pull request review — 2026-12-05
-
-[PR #33](https://github.com/ThomasBury/azoic/pull/33) delivers M69 and M70
-for the prepared 0.8.0 release. The follow-up verifies native pipelines
-with pass-through columns and a numeric text destination feeding a later
-bin. The pandas integer-category regression passed on 3.0.0, 3.0.6 and
-3.1.2. The pilot records both tariff identities and the runtime guide covers
-overflow in period cost.
-
-On Linux/Python 3.12.7, `just check` passed Ruff, Ty and 1,594 tests, with
-four skips and two expected failures. The 15 focused export and production
-tests, seven tests with pandas 3.0.0 and Pydantic 2.7.0, and the strict
-documentation build passed. Node verified 54 generated cases. Fresh wheel
-and sdist installs passed the distribution smokes, and `git diff --check`
-passed.
-
-The follow-up blob IDs are `01aae3b84d8e560f0668976961283a490e2fe890`
-for `src/azoic/tariff.py` and `b70ab7cd2e156fcca359722225f4aed3ed5734d2`
-for `tests/verify_tariff.mjs`. The verified checkout wheel has SHA-256
-`dce890d59c5bfd5efee423be18978a3d0fc3a9a7bf142f9b81a68386b541e7cb`.
-
-Verify the hosted checks and both reviews on the follow-up head before
-maintainer merge. P2 is the next pending engineering milestone.
-
-## Previous checkpoint — M70 typed tariff scoring — 2026-12-05
-
-The Python loader scores raw quote batches from `tariff.json` and verifies
-staged rates, costs and rejections against the frozen agreement cases.
-The independent Node reader verified 38 cases across the typed-category,
-boundary, revised and zero-base fixtures on Node 26.9.0. Deliberate
-coefficient and route changes blocked publication and preserved the earlier
-bundle. Node also rejected both changes in separate copies.
-
-On Linux/Python 3.12.7, `just check` passed Ruff, Ty and 1,592 tests with four
-skips and two expected failures. Five focused loader and export tests passed
-with Pydantic 2.7.0. `just docs-build` and `git diff --check` passed. Fresh
-wheel and sdist installs with runtime dependencies passed the distribution
-smokes outside the checkout, including batch scoring from the tariff file
-in a fresh process. Hosted CI remains unverified for this worktree.
-
-The verified worktree is based on `ae9638d`. The Git blob IDs are
-`141771f2275a565a86bad8ae06caf7c138a6fcac` for `src/azoic/tariff.py` and
-`b8e38f2cc85601a2d12cfc7989e19cc1ed028c76` for `tests/verify_tariff.mjs`.
-The verified checkout wheel has SHA-256
-`ddec2ff0282d875290da51c664f203c7b3edfa4f2b130de6e2c0f34385485202`.
-
-Next in the recorded order, start P2 by populating the loss-basis fields in
-the shared and visible freMTPL2 configurations. Use this verified tariff
-revision when the receiving engineer and staging environment are available
-for the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot).
-
-## Previous checkpoint — M69 typed tariff export — 2026-12-05
-
-The Python and CLI typed export share tariff extraction and frozen probes with
-workbook delivery. Agreement checks cover both bin closures, exact and adjacent
-edges, distinct scalar types, half-year costs, a zero base and revised factors
-with the recorded calibration. The JSON path exports integral float labels
-rejected by Excel, excludes audit metadata and discards malformed staging.
-
-On Linux/Python 3.12.7, `just check` passed Ruff, Ty and 1,591 tests with four
-skips and two expected failures. The full run includes the workbook and
-production tests. `just docs-build` and `git diff --check` passed. Six focused
-export and CLI cases passed on Pydantic 2.7.0 and Typer 0.27.1. Independent
-Draft 2020-12 validation accepted the generated tariff and Node preserved
-the typed quote values, including adjacent large integers, through JSON
-parsing and re-serialization.
-
-Next in the recorded order, start P2 by populating the loss-basis fields in
-the shared and visible freMTPL2 configurations. M70 covers scoring directly
-from the typed files and verifying their agreement cases. The receiving-engine
-pilot follows M70.
-
-## Previous checkpoint — Typed tariff export plan — 2026-12-05
-
-Recorded M69 and M70 after P2 and updated the existing pilot to use the verified
-typed tariff. The export review reproduced wrong prices after JSON decoding in
-Node and verified 67 synthetic cases with a temporary tagged-JSON reader.
-Both engineering milestones are pending. Recruitment and M62 workbook
-observations can proceed under their existing conditions.
-
-For this documentation update, the six changed local links and their anchors
-resolved. `just docs-build` and `git diff --check` passed. `just check` passed
-Ruff, Ty and 1,586 tests, with four skips and two expected failures.
-
-Next, start P2 by populating the loss-basis fields in the shared and visible
-freMTPL2 configurations and checking the model-card and YAML outputs.
-
-## Previous checkpoint — P1 raw-input workbook verification — 2026-12-04
+## Latest checkpoint — P1 raw-input workbook verification — 2026-12-04
 
 Both public export regressions reproduced the scoring rule 2 failure before the
 fix. Scoring rule 3 writes typed routing records. Production export decodes them
@@ -303,8 +213,8 @@ The P1-verified worktree is based on `eaf9a35`. Its Git blob IDs are
 and `9c5605fc4f6fac42e2309b5f8f38231f42380d0e` for `src/azoic/reporting.py`.
 The verified 0.8.0 checkout wheel has SHA-256
 `94fd4a5a6ef7d2583e5253fef5cb0971a93f1d78b6ca899e2bd98812b8c3473e`.
-This revision establishes the workbook baseline for the P3 observations and
-receiving-engine pilot.
+Use this version of the scoring code for the P3 workbook observations and pilot
+once participants and staging are available.
 
 Next, start P2 by populating the loss-basis fields in the shared and visible
 freMTPL2 configurations and checking the model-card and YAML outputs.

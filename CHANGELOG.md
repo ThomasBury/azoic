@@ -2,15 +2,6 @@
 
 ## 0.8.0
 
-- Export a frozen tariff as `azoic.tariff.1` with `export_tariff_json`,
-  `export_production(..., format="json")` or `azoic export-production --format json`.
-  The three-file handoff includes a Draft 2020-12 schema and synthetic agreement
-  cases with typed inputs, annual rates, period costs and explicit rejections.
-- Load a typed tariff with `load_tariff_json` and score quote DataFrames for
-  unrounded annual rates and period costs. Typed export verifies staged prices
-  and rejections against the frozen fit. An independent Node verifier checks the
-  same agreement cases in Linux CI.
-
 - Excel tariff scoring rule `3` adds ordered, typed bin and group records and
   uses `EXP(log_coefficient * value)` for continuous factors. Regenerate rule 2
   workbooks used for grouped fallback routing and update quoting templates to

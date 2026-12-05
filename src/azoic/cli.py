@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -468,11 +467,8 @@ def export_production_command(
         ..., "--units", help="JSON object mapping every predictor to its unit."
     ),
     out: Path = typer.Option(..., "--out", help="New handoff directory."),
-    format: Literal["bundle", "json"] = typer.Option(
-        "bundle", "--format", help="Workbook and audit bundle, or standalone typed JSON."
-    ),
 ) -> None:
-    """Export a production tariff and synthetic agreement cases."""
+    """Write specification, workbook, fitted artifact, recipe and agreement cases."""
     from azoic.tariff import export_production
 
     try:
@@ -486,7 +482,6 @@ def export_production_command(
             cases=pd.read_parquet(cases),
             feature_units=feature_units,
             out=out,
-            format=format,
         )
     except (OSError, ValueError, TypeError) as error:
         raise typer.BadParameter(str(error)) from None
