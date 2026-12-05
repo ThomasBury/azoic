@@ -176,6 +176,26 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   The workbook and JSON use the same log coefficients, with recorded calibration
   already in the base. Receiving-engine agreement and deployment require
   downstream evidence.
+- `export_tariff_json` and `export_production(format="json")` share fitted
+  tariff extraction with the workbook. The `azoic.tariff.1` handoff contains the
+  strictly typed tariff, its Draft 2020-12 schema and synthetic agreement cases.
+  Tags distinguish boolean, integer, float and text values. Integers use
+  decimal strings. The base already includes any recorded revision calibration.
+  Keep the fitted object, Run configuration, paths and membership in the audit
+  workflow. Preserve categorical scalar types when scoring raw probes against
+  the frozen fit. Supply synthetic placeholders for any pass-through columns
+  required only by the fitted schema. Publish a new directory after validating
+  all staged JSON. Excel representability checks belong to the workbook path.
+- `load_tariff_json` validates the version, schema and scoring invariants in
+  `tariff.json`. Its scorer applies transformations in order and matches
+  categorical values by type and value. A later bin can consume a finite
+  numeric text destination. The scorer returns unrounded annual rates and
+  rate times exposure for quote batches, preserves the index, and raises on
+  invalid inputs. Both export paths to typed JSON use this reader before
+  publishing. Compare rates and costs to frozen results at `rtol=1e-12`,
+  `atol=0`, and match accept/reject outcomes exactly. The independent Node
+  reader in Linux CI takes the tariff and agreement files alone. Receiving-engine
+  acceptance uses the separate blind synthetic set and staging software.
 
 ## Documentation, tutorial and packaged skills
 
