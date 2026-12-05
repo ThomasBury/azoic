@@ -189,20 +189,31 @@ for name, predictions in component_predictions.items():
     display(severity_table.round(3))
 ```
 
-In the default full-portfolio render (133,535 held-out policies), GLM severity
-group 1 contains 1,048 claims: observed cost per claim is about 2,005 versus 1,624
-predicted, giving O/P 1.234. Observed claim size is 23.4% above the prediction in
-that group, even though the GLM's frequency-group ratios are fairly close to one.
-This points to claim-size calibration as a useful next investigation.
+The summary below picks, from each table above, the group whose O/P is farthest
+from one and shows its support.
 
-For the GBM, severity group 1 has 1,047 claims and observed cost per claim about
-2,096 versus 1,437 predicted (O/P 1.458). Its lowest-frequency group instead has
-475 observed claims versus about 576 predicted over 14,102 insured years (O/P
-0.825). That is an overprediction of claim counts alongside an underprediction
-of claim size in a different grouping. The group memberships differ, so these
-two ratios cannot be multiplied to explain the product's error. Inspect which
+```{python}
+#| echo: false
+supports = {
+    "frequency": ("Exposure (insured years)", "insured years"),
+    "severity": ("Claim count", "claims"),
+}
+for name, tables in component_tables.items():
+    for component, (support, unit) in supports.items():
+        table = tables[component]
+        widest = table.loc[(table["O/P"] - 1).abs().idxmax()]
+        print(
+            f"{name} {component}: group {int(widest['Group'])} has O/P {widest['O/P']:.3f} "
+            f"on {widest[support]:,.0f} {unit}."
+        )
+```
+
+A severity O/P above one means observed claim size exceeds the prediction in that
+group; a frequency O/P below one means claim counts are overpredicted. A large
+severity gap beside frequency ratios close to one points to claim-size calibration
+as the next investigation. Group memberships differ between components and models,
+so these ratios cannot be multiplied to explain the product's error. Inspect which
 policies and features drive each discrepancy before deciding what to change.
-These numbers describe the default run; use the tables above if you change the sample.
 
 Small claim counts and a few large losses can make a severity discrepancy unstable.
 Inspect the support columns before deciding to change a feature or model. These
@@ -255,14 +266,34 @@ same holdout; Tweedie deviance uses exposure weights and fixed power 1.5 (lower 
 better), while O/P measures overall level and Gini measures concentration ranking.
 The adjusted product rows above are a separate comparison scale.
 
-In that same default render, the frequency–severity GLM has slightly lower raw
-deviance than the direct Tweedie GLM (75.238 versus 75.338) and higher Gini (0.314
-versus 0.310), but its overall O/P is farther from one (1.032 versus 1.022).
-For raw-feature GBMs, the product has lower deviance (74.561 versus 74.721), but
-slightly lower Gini (0.339 versus 0.342). Its raw O/P is still 1.174: observed
-losses are 17.4% above predicted losses. Applying its frozen training factor once
-brings held-out O/P to about 1.026; this does not establish segment calibration.
-The component view helps explain what to investigate, while the product metrics
+The summary below is computed from those tables. It pairs each product with the
+direct model that uses the same inputs.
+
+```{python}
+#| echo: false
+raw_scores = comparison_table([*runs, *appendix_runs]).set_index("model")
+adjusted_scores = (
+    pd.DataFrame(appendix_rows)
+    .query("prediction_scale == 'training O/P adjusted'")
+    .set_index("model")
+)
+for product, direct in [
+    ("frequency-severity-glm", "direct-tweedie-glm"),
+    ("frequency-severity-gbm", "tweedie-lightgbm"),
+]:
+    product_scores, direct_scores = raw_scores.loc[product], raw_scores.loc[direct]
+    print(
+        f"{product} versus {direct}, raw rates: deviance "
+        f"{product_scores['deviance_test']:.3f} versus {direct_scores['deviance_test']:.3f}; "
+        f"Gini {product_scores['gini_test']:.3f} versus {direct_scores['gini_test']:.3f}; "
+        f"O/P {product_scores['op_ratio_test']:.3f} versus "
+        f"{direct_scores['op_ratio_test']:.3f}. The product's frozen training factor gives "
+        f"held-out O/P {adjusted_scores.loc[product, 'op_ratio_test']:.3f}."
+    )
+```
+
+A training factor that moves held-out O/P towards one does not establish
+segment calibration. The component view helps explain what to investigate, while the product metrics
 show the tradeoffs in the final price. Neither alternative improves every metric,
 and this one split does not establish which model will perform best on future data.
 

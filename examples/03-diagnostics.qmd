@@ -244,11 +244,27 @@ with azoic_style():
 
 ## What the results show, and what remains to review
 
-With the default full portfolio, the raw GBM has lower deviance than the raw
-direct GLM (about 74.72 versus 75.34) and higher Gini (0.342 versus 0.310).
-After the training adjustments, both O/P ratios are close to 1.024:
-held-out claims still exceed predicted totals by about 2.4%. These figures
-change with the sample; they describe one split, not a final model choice.
+The summary below is computed from the holdout table above, so it follows the
+current sample and split. It describes one split, not a final model choice.
+
+```{python}
+#| echo: false
+holdout_scores = holdout_metrics.set_index(["prediction_scale", "model"])
+raw_gbm_scores = holdout_scores.loc[("raw", RAW_BENCHMARK)]
+raw_glm_scores = holdout_scores.loc[("raw", BENCHMARK)]
+print(
+    f"Raw rates: deviance {raw_gbm_scores['deviance_test']:.2f} for the raw-feature GBM "
+    f"versus {raw_glm_scores['deviance_test']:.2f} for the direct GLM (lower is better); "
+    f"Gini {raw_gbm_scores['gini_test']:.3f} versus {raw_glm_scores['gini_test']:.3f}."
+)
+for name in [RAW_BENCHMARK, BENCHMARK]:
+    adjusted_op = holdout_scores.loc[("training O/P adjusted", name), "op_ratio_test"]
+    print(
+        f"{name}, training O/P adjusted: held-out O/P {adjusted_op:.3f}, so observed "
+        f"claims are {100 * abs(adjusted_op - 1):.1f}% "
+        f"{'above' if adjusted_op > 1 else 'below'} predicted totals."
+    )
+```
 
 The default lift curves cross: some deciles are overpredicted and others
 underpredicted. A training level adjustment therefore does not solve segment

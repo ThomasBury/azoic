@@ -28,10 +28,13 @@ The workbook contract has three sheets:
 from __future__ import annotations
 
 import json
+import os
+import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import date
 from hashlib import sha256
 from itertools import chain, groupby, pairwise
 from math import exp, fsum, isfinite, log
@@ -43,10 +46,12 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
+import yaml
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.utils.validation import check_array, check_consistent_length
+from yaml.composer import ComposerError
 
 import azoic
 from azoic.data import EXPOSURE_FLOOR, DatasetSpec
@@ -63,6 +68,7 @@ __all__ = [
     "export_tariff_json",
     "load_tariff_json",
     "TariffScorer",
+    "TariffPlan",
     "extract_tariff",
     "apply_tariff",
     "recalibrate_for_total",
@@ -210,6 +216,28 @@ class _AgreementJSON(_StrictJSON):
         list[Annotated[_AcceptedQuote | _RejectedQuote, Field(discriminator="outcome")]],
         Field(min_length=1),
     ]
+
+
+_TARIFF_PLAN_FORMAT = "azoic.tariff-plan.1"
+_Text = Annotated[str, Field(pattern=r"\S")]
+
+
+def _calendar_date(value: str) -> str:
+    date.fromisoformat(value)
+    return value
+
+
+class _TariffPlanJSON(_StrictJSON):
+    format: Literal["azoic.tariff-plan.1"]
+    plan_id: _TariffID
+    name: _Text
+    version: _Text
+    effective_date: Annotated[
+        str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"), AfterValidator(_calendar_date)
+    ]
+    line_of_business: _Text
+    tariff: _TariffJSON
+    agreement: _AgreementJSON
 
 
 def distill_gbm(
@@ -1660,12 +1688,15 @@ class TariffScorer:
 
 
 def load_tariff_json(path: str | Path) -> TariffScorer:
-    """Load and validate a standalone `azoic.tariff.1` file for batch scoring."""
+    """Load and validate standalone `azoic.tariff.1` JSON regardless of filename."""
     file = Path(path)
     try:
-        return TariffScorer(_TariffJSON.model_validate_json(file.read_bytes()))
+        document = _validate_plain(_TariffJSON, _read_strict_json(file))
+        scorer = TariffScorer(document)
+        _verify_document_id(document, "tariff_id")
     except ValueError as error:
         raise ValueError(f"invalid typed tariff {file}: {error}") from error
+    return scorer
 
 
 def _verify_tariff_agreement(scorer: TariffScorer, agreement: _AgreementJSON) -> None:
@@ -1699,6 +1730,237 @@ def _verify_tariff_agreement(scorer: TariffScorer, agreement: _AgreementJSON) ->
         ):
             if abs(actual - expected) > _AGREEMENT_RTOL * abs(expected):
                 raise ValueError(f"{label} {name} disagrees: got {actual!r}, expected {expected!r}")
+
+
+def _document_id(document: Mapping[str, Any], field: str) -> str:
+    content = {key: value for key, value in document.items() if key != field}
+    return sha256(
+        json.dumps(content, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+
+
+def _verify_document_id(document: BaseModel, field: str) -> None:
+    if getattr(document, field) != _document_id(document.model_dump(mode="json"), field):
+        raise ValueError(f"{field} does not match the document content")
+
+
+def _unique_object(pairs: list[tuple[Any, Any]]) -> dict[Any, Any]:
+    data: dict[Any, Any] = {}
+    for key, value in pairs:
+        if not isinstance(key, str):
+            raise ValueError(f"object keys must be text, got {key!r}")
+        if key in data:
+            raise ValueError(f"duplicate key {key!r}")
+        data[key] = value
+    return data
+
+
+def _reject_constant(name: str) -> None:
+    raise ValueError(f"nonfinite number {name} is not allowed")
+
+
+class _PlainYAMLLoader(yaml.SafeLoader):
+    """Safe YAML restricted to JSON data: no tags, aliases, merges or YAML 1.1 scalars."""
+
+    yaml_implicit_resolvers: dict = {}
+
+    def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.AliasEvent):
+            raise ComposerError(None, None, "YAML aliases are not allowed", event.start_mark)
+        if getattr(event, "tag", None) is not None:
+            raise ComposerError(
+                None, None, f"YAML tag {event.tag!r} is not allowed", event.start_mark
+            )
+        return super().compose_node(parent, index)
+
+    def construct_mapping(self, node, deep=False):
+        _unique_object([(self.construct_object(key, deep=deep), None) for key, _ in node.value])
+        return super().construct_mapping(node, deep=deep)
+
+
+class _PlainYAMLDumper(yaml.SafeDumper):
+    yaml_implicit_resolvers: dict = {}
+
+    def represent_str(self, data: str):
+        # PyYAML folds a literal NEXT LINE to a space unless it is escaped.
+        style = '"' if "\x85" in data else None
+        return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_PlainYAMLDumper.add_representer(str, _PlainYAMLDumper.represent_str)
+
+
+for _cls in (_PlainYAMLLoader, _PlainYAMLDumper):
+    _cls.add_implicit_resolver(
+        "tag:yaml.org,2002:null", re.compile(r"^(?:null|~|)$"), ["n", "~", ""]
+    )
+    _cls.add_implicit_resolver(
+        "tag:yaml.org,2002:bool", re.compile(r"^(?:true|false)$"), ["t", "f"]
+    )
+    _cls.add_implicit_resolver(
+        "tag:yaml.org,2002:int", re.compile(r"^-?(?:0|[1-9][0-9]*)$"), list("-0123456789")
+    )
+    _cls.add_implicit_resolver(
+        "tag:yaml.org,2002:float",
+        re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+(?:[eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)$"),
+        list("-0123456789"),
+    )
+
+
+def _read_strict_json(path: Path) -> Any:
+    return json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=_unique_object,
+        parse_constant=_reject_constant,
+    )
+
+
+def _read_tariff_plan_data(path: Path) -> Any:
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        return _read_strict_json(path)
+    if suffix not in (".yaml", ".yml"):
+        raise ValueError(f"unsupported file format {path.suffix!r}; use .json, .yaml or .yml")
+    try:
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_PlainYAMLLoader)
+    except yaml.YAMLError as error:
+        raise ValueError(str(error)) from error
+
+
+def _validate_plain[Document: BaseModel](model: type[Document], data: Any) -> Document:
+    try:
+        payload = json.dumps(data, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"document must contain only finite JSON data: {error}") from error
+    return model.model_validate_json(payload)
+
+
+class TariffPlan:
+    """A named, dated business version of a verified ``azoic.tariff.1`` tariff.
+
+    Build one with :meth:`from_export` or :meth:`load`. The plan is read-only.
+    ``plan_id`` and ``tariff_id`` are SHA-256 identities of the validated
+    content; Azoic recomputes both, and replays the embedded agreement cases,
+    whenever a plan is built or loaded.
+    """
+
+    def __init__(self, document: _TariffPlanJSON) -> None:
+        _verify_document_id(document.tariff, "tariff_id")
+        _verify_document_id(document, "plan_id")
+        scorer = TariffScorer(document.tariff)
+        _verify_tariff_agreement(scorer, document.agreement)
+        self._document = document
+        self._scorer = scorer
+
+    @classmethod
+    def from_export(
+        cls,
+        tariff_path: str | Path,
+        *,
+        name: str,
+        version: str,
+        effective_date: str,
+        line_of_business: str,
+    ) -> TariffPlan:
+        """Wrap an exported ``tariff.json`` and its sibling ``agreement.json`` as a plan.
+
+        ``version`` is the insurer's label for this business version and
+        ``effective_date`` a ``YYYY-MM-DD`` calendar date. The tariff and
+        agreement are verified before wrapping.
+        """
+        file = Path(tariff_path)
+        tariff = load_tariff_json(file)._document
+        agreement_file = file.with_name("agreement.json")
+        try:
+            agreement = _validate_plain(_AgreementJSON, _read_strict_json(agreement_file))
+        except ValueError as error:
+            raise ValueError(f"invalid tariff agreement {agreement_file}: {error}") from error
+        document = {
+            "format": _TARIFF_PLAN_FORMAT,
+            "name": name,
+            "version": version,
+            "effective_date": effective_date,
+            "line_of_business": line_of_business,
+            "tariff": tariff.model_dump(mode="json"),
+            "agreement": agreement.model_dump(mode="json"),
+        }
+        document["plan_id"] = _document_id(document, "plan_id")
+        return cls(_validate_plain(_TariffPlanJSON, document))
+
+    @classmethod
+    def load(cls, path: str | Path) -> TariffPlan:
+        """Load and verify a plan saved as ``.json``, ``.yaml`` or ``.yml``."""
+        file = Path(path)
+        try:
+            return cls(_validate_plain(_TariffPlanJSON, _read_tariff_plan_data(file)))
+        except ValueError as error:
+            raise ValueError(f"invalid tariff plan {file}: {error}") from error
+
+    def save(self, path: str | Path) -> Path:
+        """Write the plan to a new ``.json``, ``.yaml`` or ``.yml`` file and return its path.
+
+        The file is staged, reloaded and verified, then published without
+        replacing an existing file.
+        """
+        file = Path(path)
+        data = self.to_dict()
+        suffix = file.suffix.lower()
+        if suffix == ".json":
+            text = json.dumps(data, indent=2, allow_nan=False) + "\n"
+        elif suffix in (".yaml", ".yml"):
+            text = yaml.dump(data, Dumper=_PlainYAMLDumper, sort_keys=False, allow_unicode=True)
+        else:
+            raise ValueError(f"unsupported file format {file.suffix!r}; use .json, .yaml or .yml")
+        if file.exists() or file.is_symlink():
+            raise FileExistsError(f"tariff plan already exists: {file}")
+        with TemporaryDirectory(dir=file.parent, prefix=".azoic-plan-") as temporary:
+            staged = Path(temporary) / file.name
+            staged.write_text(text, encoding="utf-8")
+            if TariffPlan.load(staged)._document != self._document:
+                raise ValueError("staged tariff plan differs from the plan being saved")
+            os.link(staged, file)
+        return file
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the plan as plain JSON data."""
+        return self._document.model_dump(mode="json")
+
+    @staticmethod
+    def json_schema() -> dict[str, Any]:
+        """Return the Draft 2020-12 JSON Schema for ``azoic.tariff-plan.1``."""
+        return {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            **_TariffPlanJSON.model_json_schema(),
+        }
+
+    def score(self, quotes: pd.DataFrame, *, exposure_col: str) -> pd.DataFrame:
+        """Return unrounded annual rates and period costs; see :meth:`TariffScorer.score`."""
+        return self._scorer.score(quotes, exposure_col=exposure_col)
+
+    @property
+    def plan_id(self) -> str:
+        return self._document.plan_id
+
+    @property
+    def tariff_id(self) -> str:
+        return self._document.tariff.tariff_id
+
+    @property
+    def name(self) -> str:
+        return self._document.name
+
+    @property
+    def version(self) -> str:
+        return self._document.version
+
+    @property
+    def effective_date(self) -> str:
+        return self._document.effective_date
+
+    @property
+    def line_of_business(self) -> str:
+        return self._document.line_of_business
 
 
 def export_tariff_json(
@@ -1776,10 +2038,9 @@ def export_tariff_json(
         ],
         "transformations": [_transform_json(transform) for transform in transforms],
     }
-    identity = sha256(
-        json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    ).hexdigest()
-    tariff_json = _TariffJSON.model_validate({**document, "tariff_id": identity})
+    # Hash after validation normalizes the numeric fields written to the file.
+    tariff_json = _TariffJSON.model_validate({**document, "tariff_id": "0" * 64})
+    tariff_json.tariff_id = _document_id(tariff_json.model_dump(mode="json"), "tariff_id")
     expected_cases = _production_agreement(
         probes,
         estimator,

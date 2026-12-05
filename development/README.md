@@ -16,9 +16,17 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M67 — Measure and reduce large-review time](archive/m67-review-performance.md).
 - ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
 - ☑ [P1 — Verify the workbook from raw quote inputs](milestones/azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
-- ☐ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
+- ☑ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
 - ☑ [M69 — Export a standalone typed tariff](milestones/azoic-080-review-remediation.md#m69-export-a-standalone-typed-tariff).
 - ☑ [M70 — Score and verify the exported tariff](milestones/azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
+- ☑ [M71 — Deliver a versioned technical tariff](milestones/m71-tariff-plan.md).
+  Requires M69/M70; its adoption evidence joins the receiving-engine pilot.
+- ☑ Branch review fixes for standalone tariff filenames, YAML plan labels and
+  tutorial claim cap precision.
+- ☐ M72 — Trace how a quote was rated with `score_with_trace`. Start from merged
+  `main` after verifying that it includes the reviewed M71 fixes.
+- ☐ M73 — Compare two saved tariff versions with `compare_versions`. Requires
+  the reviewed M71 baseline and follows the M72 handoff.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -85,7 +93,7 @@ requires M70.
 | M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below on the P1-verified revision, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
-| External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. Deployment and rollback are downstream responsibilities. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. After M71, include the [tariff plan adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required). Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
@@ -193,7 +201,46 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M70 pull request review — 2026-12-05
+## Latest checkpoint — M71 baseline frozen — 2026-12-05
+
+Standalone tariffs use the strict JSON reader regardless of filename. YAML
+plan saves escape U+0085 to preserve label text and `plan_id`. The visible
+and shared tutorial configurations carry the per-claim cap's full precision
+into the model card and saved YAML.
+
+The eight fixes were committed as `12daf3b0e77ec19538d6f5dbc472edb5bb0021a3`.
+On that clean checkout, `just check` passed Ruff, Ty and 1,608 tests, with four
+skips, two expected failures and 91 warnings (401.79 seconds). `just docs-build`
+and `git diff --check main...HEAD` passed. The full branch was reviewed against
+local `main` at `c5f40c79f5505c777c57c0870ad5ceadb0325bdf`.
+
+Before the freeze, all three findings reproduced in the regressions. The 160
+tariff, tariff-plan and tutorial tests passed, including Node agreement checks.
+The 14 plan tests also passed with Pydantic 2.7.0. Fresh Linux/Python 3.12 wheel
+and sdist smokes passed with compatible runtime dependencies from the local cache.
+
+Quarto 1.9.38 rendered the experiments and reporting chapters from an isolated
+freMTPL2 cache rebuild. The cleaning audit matched clipping at EUR 100,000.75,
+and the notebook and CLI model cards and saved YAML all recorded that amount.
+
+[PR #35](https://github.com/ThomasBury/azoic/pull/35) is open. The follow-up
+hashes the validated tariff at export so integer and float inputs that normalize
+to the same value get the same ID. The regression reproduced the failure with
+zero and positive integer base rates. The operations guide explains how to
+verify the exchanged file against a trusted checksum.
+
+The follow-up passed all 132 tariff and tariff-plan tests, including the Node
+agreement checks. `just check` passed Ruff, Ty and 1,610 tests, with four skips
+and two expected failures. `just docs-build` and `git diff --check` passed.
+
+Next, verify CI and both bot reviews for the final PR commit and leave it open
+for maintainer merge. Verify the reviewed fixes on merged `main` before starting
+M72.
+
+[P2 and M71 implementation checkpoints](archive/p2-m71-checkpoints.md) preserve
+the loss-basis rendering checks, tariff plan tests and distribution evidence.
+
+## Previous checkpoint — M70 pull request review — 2026-12-05
 
 [PR #33](https://github.com/ThomasBury/azoic/pull/33) delivers M69 and M70
 for the prepared 0.8.0 release. The follow-up verifies native pipelines

@@ -833,11 +833,12 @@ scores = tariff.score(quotes, exposure_col="exposure_years")
 print(scores[["predicted_rate", "predicted_period_cost"]])
 ```
 
-The loader checks the format, schema and routing rules. Supply the raw
-predictors and a separate exposure column. The scorer keeps the quote index
-and ignores extra columns. An invalid quote stops the batch with its row
-position, index and the failed input check. Change the exposure for a quote
-to change its period cost while keeping its annual rate.
+The loader reads JSON regardless of the filename and checks the format, schema
+and routing rules. Supply the raw predictors and a separate exposure column.
+The scorer keeps the quote index and ignores extra columns. An invalid quote
+stops the batch with its row position, index and the failed input check.
+Change the exposure for a quote to change its period cost while keeping its
+annual rate.
 
 ### Reproduce the scoring rules in another runtime
 
@@ -875,6 +876,62 @@ node tests/verify_tariff.mjs typed-tariff
 The verifier reads `tariff.json` and `agreement.json` and exits with an
 error on a mismatch. Agreement in a receiving engine requires running the
 cases there.
+
+The loader recomputes `tariff_id` from the validated content and rejects a
+mismatch. Anyone who edits the file can also recompute its ID. To verify the
+file you received, compare its SHA-256 with the value supplied through a
+trusted channel. Change prices through a revision and a new export.
+
+## Deliver a versioned tariff plan
+
+A tariff plan keeps the business name, version, effective date and line of
+business with the verified prices in a single `azoic.tariff-plan.1` file.
+Build it from an exported `tariff.json` and its sibling `agreement.json`.
+
+```python
+from azoic import TariffPlan
+
+plan = TariffPlan.from_export(
+    "typed-tariff/tariff.json",
+    name="Private motor",
+    version="2027.1",
+    effective_date="2027-01-01",
+    line_of_business="motor",
+)
+plan.save("private-motor-2027.1.json")
+print(plan.plan_id, plan.tariff_id)
+```
+
+The version is your own label; Azoic never chooses the latest plan. The
+effective date is a `YYYY-MM-DD` calendar date. The file embeds the tariff and
+its agreement cases, so it needs no other file. `TariffPlan.json_schema()`
+returns its Draft 2020-12 schema.
+
+JSON is the exchange format. A `.yaml` or `.yml` file holds the same data and
+gets the same `plan_id`. YAML plans are read as plain JSON data: tags, aliases
+and duplicate keys are rejected, and unquoted scalars follow JSON rules. A
+version such as `1.10` must be quoted to stay text; `no` and `2027-01-01`
+are text. `save` writes a new file only. It reloads and verifies the staged
+file before publishing it, and never replaces an existing file.
+
+```python
+import pandas as pd
+
+plan = TariffPlan.load("private-motor-2027.1.json")
+quotes = pd.read_parquet("synthetic-cases.parquet").assign(exposure_years=0.5)
+scores = plan.score(quotes, exposure_col="exposure_years")
+```
+
+Loading recomputes `plan_id` and `tariff_id` and replays the embedded agreement
+cases. It rejects changes that leave either ID out of sync. Both IDs are SHA-256
+hashes of canonical JSON written by Python. The receiving team should record
+`plan_id` and the business version, then compare the exchanged file's SHA-256
+with the value received through a trusted channel.
+
+Scoring returns the same unrounded annual rates and period costs as
+`load_tariff_json`. To check prices in another runtime, write the embedded
+`tariff` and `agreement` objects to `tariff.json` and `agreement.json` and run
+the reference verifier or the receiving engine on them.
 
 ## Operational checklist
 

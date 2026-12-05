@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from .reporting import model_card as model_card
     from .reporting import tariff_review as tariff_review
     from .tariff import RevisedTariff as RevisedTariff
+    from .tariff import TariffPlan as TariffPlan
     from .tariff import TariffScorer as TariffScorer
     from .tariff import apply_tariff as apply_tariff
     from .tariff import distill_gbm as distill_gbm
@@ -143,6 +144,7 @@ _EXPORTS = {
             "export_tariff_json",
             "load_tariff_json",
             "TariffScorer",
+            "TariffPlan",
             "export_production",
             "extract_tariff",
             "apply_tariff",

@@ -18,6 +18,7 @@ from azoic import (
     RiskGBM,
     RiskGLM,
     Run,
+    TariffPlan,
     TuneResult,
     calibration_table,
     check_experiment,
@@ -64,6 +65,16 @@ def consumer(config: ExperimentConfig, frame: pd.DataFrame, flag: bool):
     assert_type(estimators, dict[str, RiskGLM | RiskGBM | FrequencySeverityModel | Pipeline])
     assert_type(save_run(run, estimators, "candidates.pkl"), None)
     assert_type(revise_tariff(RiskGLM(), [], recalibrate=False), RevisedTariff)
+    plan = TariffPlan.from_export(
+        "tariff.json",
+        name="Motor",
+        version="2",
+        effective_date="2027-01-01",
+        line_of_business="motor",
+    )
+    assert_type(TariffPlan.load(plan.save("plan.yaml")), TariffPlan)
+    assert_type(plan.score(frame, exposure_col="years"), pd.DataFrame)
+    assert_type(plan.plan_id, str)
     revised_run, revised_models = revise_run(
         run, estimators, model="glm", replacements=[], df=frame
     )

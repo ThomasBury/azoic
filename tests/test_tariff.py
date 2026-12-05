@@ -21,6 +21,7 @@ import pytest
 from azoic.metrics import mean_tweedie_deviance
 from azoic.models import RiskGBM, RiskGLM
 from azoic.tariff import (
+    _document_id,
     apply_tariff,
     distill_gbm,
     export_tariff,
@@ -185,8 +186,8 @@ def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch)
 
     for damage, message in (
         ("agreement", "validation errors"),
-        ("coefficient", "staged tariff agreement case 'synthetic-0' annual rate disagrees"),
-        ("route", "staged tariff agreement case 'synthetic-6' annual rate disagrees"),
+        ("coefficient", "tariff_id does not match the document content"),
+        ("route", "tariff_id does not match the document content"),
     ):
 
         def damage_staged_file(file, content, *args, damage=damage, **kwargs):
@@ -285,6 +286,25 @@ def test_typed_tariff_exports_integral_floats_and_frozen_revision(tmp_path, monk
         scorer.score(pd.DataFrame({"grade": [2], "years": [0.5]}), exposure_col="years")
     with pytest.raises(ValueError, match=r"row 0 .*'grade' has no factor for None"):
         scorer.score(pd.DataFrame({"grade": [None], "years": [0.5]}), exposure_col="years")
+
+
+@pytest.mark.parametrize("base_rate", [0, 100])
+def test_typed_tariff_hashes_validated_revision_values(tmp_path, base_rate):
+    training = pd.DataFrame({"grade": pd.Categorical(["a", "b"] * 8)})
+    fitted = RiskGLM(link="log", family="poisson").fit(training, np.tile([10.0, 30.0], 8))
+    revised = revise_tariff(fitted, [], recalibrate=False)
+    revised.tariff["base_rate"] = base_rate
+    cases = training.iloc[:2]
+    units = {"grade": "category"}
+
+    path = export_tariff_json(revised, tmp_path / "integer", cases=cases, feature_units=units)
+    scorer = load_tariff_json(path)
+    scores = scorer.score(cases.assign(years=0.5), exposure_col="years")
+    np.testing.assert_allclose(scores.predicted_rate, revised.predict(cases), rtol=1e-12, atol=0)
+
+    revised.tariff["base_rate"] = float(base_rate)
+    normalized = export_tariff_json(revised, tmp_path / "float", cases=cases, feature_units=units)
+    assert path.read_text(encoding="utf-8") == normalized.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("drop_audit", [False, True])
@@ -405,7 +425,6 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
 
     document = {
         "format": "azoic.tariff.1",
-        "tariff_id": "a" * 64,
         "model": None,
         "features": [predictor],
         "loss_basis": {
@@ -420,6 +439,7 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
         "categorical_terms": [term],
         "transformations": transformations(bins, groups),
     }
+    document["tariff_id"] = _document_id(document, "tariff_id")
     path = tmp_path / "tariff.json"
     path.write_text(json.dumps(document))
     scorer = load_tariff_json(path)

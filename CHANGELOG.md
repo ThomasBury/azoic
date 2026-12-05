@@ -10,6 +10,15 @@
   unrounded annual rates and period costs. Typed export verifies staged prices
   and rejections against the frozen fit. An independent Node verifier checks the
   same agreement cases in Linux CI.
+- Deliver a versioned technical tariff with `TariffPlan`. An `azoic.tariff-plan.1`
+  file in JSON or YAML holds the business name, version, effective date and line
+  of business with the verified tariff and agreement cases. Loading recomputes
+  `plan_id` and `tariff_id`, replays the agreement and scores quote batches.
+  Saving escapes NEXT LINE characters in YAML and never replaces an existing file.
+- `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
+  duplicate JSON keys, regardless of filename.
+- The freMTPL2 experiments and reports retain the configured per-claim cap's
+  precision, including fractional euros.
 
 - Excel tariff scoring rule `3` adds ordered, typed bin and group records and
   uses `EXP(log_coefficient * value)` for continuous factors. Regenerate rule 2
