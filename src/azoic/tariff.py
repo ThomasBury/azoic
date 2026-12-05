@@ -1688,10 +1688,10 @@ class TariffScorer:
 
 
 def load_tariff_json(path: str | Path) -> TariffScorer:
-    """Load and validate a standalone `azoic.tariff.1` file for batch scoring."""
+    """Load and validate standalone `azoic.tariff.1` JSON regardless of filename."""
     file = Path(path)
     try:
-        document = _validate_plain(_TariffJSON, _read_plain_data(file, (".json",)))
+        document = _validate_plain(_TariffJSON, _read_strict_json(file))
         scorer = TariffScorer(document)
         _verify_document_id(document, "tariff_id")
     except ValueError as error:
@@ -1782,6 +1782,14 @@ class _PlainYAMLLoader(yaml.SafeLoader):
 class _PlainYAMLDumper(yaml.SafeDumper):
     yaml_implicit_resolvers: dict = {}
 
+    def represent_str(self, data: str):
+        # PyYAML folds a literal NEXT LINE to a space unless it is escaped.
+        style = '"' if "\x85" in data else None
+        return self.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_PlainYAMLDumper.add_representer(str, _PlainYAMLDumper.represent_str)
+
 
 for _cls in (_PlainYAMLLoader, _PlainYAMLDumper):
     _cls.add_implicit_resolver(
@@ -1800,18 +1808,23 @@ for _cls in (_PlainYAMLLoader, _PlainYAMLDumper):
     )
 
 
-def _read_plain_data(path: Path, suffixes: tuple[str, ...] = (".json", ".yaml", ".yml")) -> Any:
+def _read_strict_json(path: Path) -> Any:
+    return json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=_unique_object,
+        parse_constant=_reject_constant,
+    )
+
+
+def _read_tariff_plan_data(path: Path) -> Any:
     suffix = path.suffix.lower()
-    if suffix not in suffixes:
-        raise ValueError(f"unsupported file format {path.suffix!r}; use {', '.join(suffixes)}")
-    text = path.read_text(encoding="utf-8")
+    if suffix == ".json":
+        return _read_strict_json(path)
+    if suffix not in (".yaml", ".yml"):
+        raise ValueError(f"unsupported file format {path.suffix!r}; use .json, .yaml or .yml")
     try:
-        if suffix == ".json":
-            return json.loads(
-                text, object_pairs_hook=_unique_object, parse_constant=_reject_constant
-            )
-        return yaml.load(text, Loader=_PlainYAMLLoader)
-    except (json.JSONDecodeError, yaml.YAMLError) as error:
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_PlainYAMLLoader)
+    except yaml.YAMLError as error:
         raise ValueError(str(error)) from error
 
 
@@ -1860,7 +1873,7 @@ class TariffPlan:
         tariff = load_tariff_json(file)._document
         agreement_file = file.with_name("agreement.json")
         try:
-            agreement = _validate_plain(_AgreementJSON, _read_plain_data(agreement_file))
+            agreement = _validate_plain(_AgreementJSON, _read_strict_json(agreement_file))
         except ValueError as error:
             raise ValueError(f"invalid tariff agreement {agreement_file}: {error}") from error
         document = {
@@ -1880,7 +1893,7 @@ class TariffPlan:
         """Load and verify a plan saved as ``.json``, ``.yaml`` or ``.yml``."""
         file = Path(path)
         try:
-            return cls(_validate_plain(_TariffPlanJSON, _read_plain_data(file)))
+            return cls(_validate_plain(_TariffPlanJSON, _read_tariff_plan_data(file)))
         except ValueError as error:
             raise ValueError(f"invalid tariff plan {file}: {error}") from error
 

@@ -82,13 +82,15 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
-def test_plan_round_trips_json_and_yaml_without_the_source_bundle(exported, tmp_path):
+@pytest.mark.parametrize("name", [BUSINESS["name"], "Moteur privé\x85Deuxième ligne"])
+def test_plan_round_trips_json_and_yaml_without_the_source_bundle(exported, tmp_path, name):
+    business = {**BUSINESS, "name": name}
     source_tariff = json.loads(exported.read_text())
     expected = load_tariff_json(exported).score(_quotes(), exposure_col="years")
-    plan = TariffPlan.from_export(exported, **BUSINESS)
+    plan = TariffPlan.from_export(exported, **business)
     assert plan.tariff_id == source_tariff["tariff_id"]
     assert (plan.name, plan.version, plan.effective_date, plan.line_of_business) == tuple(
-        BUSINESS.values()
+        business.values()
     )
     json_path = plan.save(tmp_path / "plan.json")
     yaml_path = plan.save(tmp_path / "plan.yaml")
@@ -108,6 +110,20 @@ def test_plan_round_trips_json_and_yaml_without_the_source_bundle(exported, tmp_
     )
     with pytest.raises(ValueError, match=r"row 0 .*'age' must be a finite number"):
         loaded[1].score(_quotes().assign(age=np.inf), exposure_col="years")
+
+
+def test_standalone_tariff_reads_json_regardless_of_filename(exported, tmp_path):
+    quotes = _quotes()
+    expected = load_tariff_json(exported).score(quotes, exposure_col="years")
+    for filename in ("tariff", "tariff.yaml"):
+        path = shutil.copyfile(exported, tmp_path / filename)
+        scores = load_tariff_json(path).score(quotes, exposure_col="years")
+        pd.testing.assert_frame_equal(scores, expected, check_exact=True)
+
+    text = exported.read_text(encoding="utf-8")
+    duplicate = text.replace('"format":', '"format": "azoic.tariff.1", "format":', 1)
+    with pytest.raises(ValueError, match="duplicate key 'format'"):
+        load_tariff_json(_write(tmp_path / "tariff", duplicate))
 
 
 def test_plan_schema_accepts_saved_plan_and_node_reads_the_embedded_tariff(exported, tmp_path):

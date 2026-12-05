@@ -14,9 +14,12 @@
   file in JSON or YAML holds the business name, version, effective date and line
   of business with the verified tariff and agreement cases. Loading recomputes
   `plan_id` and `tariff_id`, replays the agreement and scores quote batches.
-  Saving never replaces an existing file.
+  Saving escapes NEXT LINE characters in YAML and never replaces an existing file.
 - `load_tariff_json` now recomputes `tariff_id` and rejects edited tariff files
-  and duplicate JSON keys. Re-export a tariff instead of editing its JSON.
+  and duplicate JSON keys, regardless of filename. Re-export a tariff instead
+  of editing its JSON.
+- The freMTPL2 experiments and reports retain the configured per-claim cap's
+  precision, including fractional euros.
 
 - Excel tariff scoring rule `3` adds ordered, typed bin and group records and
   uses `EXP(log_coefficient * value)` for continuous factors. Regenerate rule 2

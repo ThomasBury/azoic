@@ -363,8 +363,11 @@ def test_chapter_builds_its_own_artifacts_in_fresh_process(tmp_path, chapter_nam
     pytest.importorskip("IPython")
     examples = Path(__file__).parents[1] / "examples"
     chapter = (examples / chapter_name).read_text()
-    chapter = chapter.split("## Drive the same workflow from the CLI")[0]
-    chapter = chapter.replace("{{< include _shared.qmd >}}", (examples / "_shared.qmd").read_text())
+    chapter = chapter.split("```bash\nuv run azoic profile")[0]
+    claim_cap = 100_000.75
+    shared = (examples / "_shared.qmd").read_text()
+    shared = re.sub(r"^CLAIM_CAP = .+$", f"CLAIM_CAP = {claim_cap}", shared, flags=re.MULTILINE)
+    chapter = chapter.replace("{{< include _shared.qmd >}}", shared)
     cells = re.findall(r"```\{python\}\n(.*?)\n```", chapter, flags=re.DOTALL)
 
     artifact_dir = tmp_path / "examples" / "_artifacts" / "fremtpl2"
@@ -408,6 +411,7 @@ def test_chapter_builds_its_own_artifacts_in_fresh_process(tmp_path, chapter_nam
     loader = _portfolio_loader(
         artifact_dir, lambda *, data_id, **kwargs: SimpleNamespace(frame=raw_frames[data_id])
     )
+    loader["CLAIM_CAP"] = claim_cap
     loader["load_portfolio"]()
     assert not list(artifact_dir.glob("*.xlsx"))
     preamble = """
@@ -424,6 +428,9 @@ assert set(metrics["model"]) == {"direct-tweedie-glm", "tweedie-lightgbm"}
 assert {path.name for path in artifacts} == {
     "model_card.md", "comparison_dashboard.html"
 }
+adjustment = "each recorded claim capped at EUR 100,000.75 before policy aggregation"
+assert adjustment in card
+assert adjustment in saved_config.spec.adjustments
 assert not list(ARTIFACT_DIR.glob("*.xlsx"))
 """
     if chapter_name == "02-experiments.qmd":
@@ -436,6 +443,10 @@ assert set(estimators) == {
     "direct-tweedie-glm", "tweedie-lightgbm"
 }
 assert experiment_config == make_experiment_config(str(PORTFOLIO_PATH))
+assert (
+    "each recorded claim capped at EUR 100,000.75 before policy aggregation"
+    in experiment_config.spec.adjustments
+)
 assert not hasattr(estimators["tweedie-lightgbm"], "steps")
 """
     if chapter_name == "03-diagnostics.qmd":

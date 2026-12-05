@@ -833,11 +833,12 @@ scores = tariff.score(quotes, exposure_col="exposure_years")
 print(scores[["predicted_rate", "predicted_period_cost"]])
 ```
 
-The loader checks the format, schema and routing rules. Supply the raw
-predictors and a separate exposure column. The scorer keeps the quote index
-and ignores extra columns. An invalid quote stops the batch with its row
-position, index and the failed input check. Change the exposure for a quote
-to change its period cost while keeping its annual rate.
+The loader reads JSON regardless of the filename and checks the format, schema
+and routing rules. Supply the raw predictors and a separate exposure column.
+The scorer keeps the quote index and ignores extra columns. An invalid quote
+stops the batch with its row position, index and the failed input check.
+Change the exposure for a quote to change its period cost while keeping its
+annual rate.
 
 ### Reproduce the scoring rules in another runtime
 

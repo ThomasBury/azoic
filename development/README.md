@@ -21,6 +21,8 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M70 — Score and verify the exported tariff](milestones/azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
 - ☑ [M71 — Deliver a versioned technical tariff](milestones/m71-tariff-plan.md).
   Requires M69/M70; its adoption evidence joins the receiving-engine pilot.
+- ☑ Branch review fixes for standalone tariff filenames, YAML plan labels and
+  tutorial claim cap precision.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -195,7 +197,26 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M71 versioned tariff plan — 2026-12-05
+## Latest checkpoint — Branch review fixes — 2026-12-05
+
+Standalone tariffs use the strict JSON reader regardless of filename. YAML
+plan saves escape U+0085 to preserve label text and `plan_id`. The visible
+and shared tutorial configurations carry the per-claim cap's full precision
+into the model card and saved YAML.
+
+All three findings reproduced in the regressions before the fixes. The 160
+tariff, tariff-plan and tutorial tests passed, including Node agreement checks.
+The 14 plan tests also passed with Pydantic 2.7.0. `just check` passed Ruff,
+Ty and 1,608 tests, with four skips and two expected failures. `just docs-build`
+and `git diff --check` passed. Fresh Linux/Python 3.12 wheel and sdist smokes
+passed with compatible runtime dependencies from the local cache.
+
+Quarto 1.9.38 rendered the experiments and reporting chapters from an isolated
+freMTPL2 cache rebuild. The cleaning audit matched clipping at EUR 100,000.75,
+and the notebook and CLI model cards and saved YAML all recorded that amount.
+The next action is maintainer review of the local branch.
+
+## Previous checkpoint — M71 versioned tariff plan — 2026-12-05
 
 `TariffPlan` wraps a verified `azoic.tariff.1` tariff and its agreement cases
 as `azoic.tariff-plan.1` with a name, insurer version, calendar effective date
