@@ -847,7 +847,10 @@ to change its period cost while keeping its annual rate.
    `closure="right"` an exact edge goes in the lower bin, and with
    `closure="left"` it goes in the upper bin. A missing input uses the
    recorded missing label. Groups match by tag and value and use the explicit
-   missing and unseen destinations. An infinite numeric input is rejected.
+   missing and unseen destinations. When a later bin step consumes a text
+   destination from an earlier transformation, convert that destination to a
+   finite decimal number before looking up the bin. An infinite numeric input
+   is rejected.
 2. Resolve each numeric term and each categorical factor in the transformed
    inputs. Reject missing or nonfinite continuous values and missing or
    unmatched categorical levels at this stage. After input validation, a
@@ -856,9 +859,10 @@ to change its period cost while keeping its annual rate.
    each `log(factor)` in categorical-term order. Exponentiate the sum once.
    The annual rate must be finite and positive for a positive base.
 3. Use finite, nonnegative exposure in years. Multiply the unrounded annual
-   rate by exposure for the period cost. Agreement cases use half-year
-   exposure. Compare prices at relative tolerance `1e-12` and absolute
-   tolerance zero and match each accept or reject outcome.
+   rate by exposure for the period cost. Reject a quote if this product is
+   nonfinite. Agreement cases use half-year exposure. Compare prices at
+   relative tolerance `1e-12` and absolute tolerance zero and match each
+   accept or reject outcome.
 
 Azoic computes expected results from the frozen fit and checks the rates,
 period costs and rejections against the staged tariff before delivery.

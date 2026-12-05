@@ -8,7 +8,21 @@ function typedKey(label) {
     return JSON.stringify([label.type, label.value]);
 }
 
-function numericValue(label, feature) {
+function decimalText(text) {
+    return text
+        .replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
+        .replaceAll("_", "")
+        .replace(/\p{Decimal_Number}/gu, (digit) => {
+            const point = digit.codePointAt(0);
+            let first = point;
+            while (/\p{Decimal_Number}/u.test(String.fromCodePoint(first - 1))) {
+                first--;
+            }
+            return String((point - first) % 10);
+        });
+}
+
+function numericValue(label, feature, allowText = false) {
     let number;
     switch (label?.type) {
         case "int":
@@ -18,6 +32,15 @@ function numericValue(label, feature) {
         case "float":
             number = label.value;
             break;
+        case "str": {
+            if (allowText) {
+                const text = decimalText(label.value);
+                if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
+                    number = Number(text);
+                }
+            }
+            break;
+        }
     }
     if (!Number.isFinite(number)) {
         throw new QuoteError(`${feature} must be finite and numeric`);
@@ -27,13 +50,14 @@ function numericValue(label, feature) {
 
 function score(tariff, input, exposure) {
     const values = new Map(Object.entries(input));
+    const transformed = new Set();
     for (const step of tariff.transformations) {
         for (const [feature, mapping] of Object.entries(step.features)) {
             const value = values.get(feature);
             if (value === null) {
                 values.set(feature, mapping.missing);
             } else if (step.type === "bins") {
-                const number = numericValue(value, feature);
+                const number = numericValue(value, feature, transformed.has(feature));
                 const index = mapping.edges.findIndex((edge) =>
                     mapping.closure === "right" ? number <= edge : number < edge
                 );
@@ -42,6 +66,7 @@ function score(tariff, input, exposure) {
                 const match = mapping.groups.find((row) => typedKey(row.level) === typedKey(value));
                 values.set(feature, match ? match.group : mapping.unseen);
             }
+            transformed.add(feature);
         }
     }
     let linear = tariff.base_rate === 0 ? 0 : Math.log(tariff.base_rate);

@@ -216,6 +216,27 @@ def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch)
         assert list(tmp_path.iterdir()) == [path.parent]
         assert {item.name: item.read_bytes() for item in path.parent.iterdir()} == before
 
+    integer_cases = raw.iloc[[1, 3, 4, 6]].copy()
+    integer_cases["zone"] = pd.Categorical(integer_cases["zone"].tolist())
+    assert integer_cases["zone"].cat.categories.dtype == np.dtype("int64")
+    expected_rates = fitted.predict(integer_cases)
+    assert len(set(expected_rates)) == len(integer_cases)
+    integer_scores = scorer.score(integer_cases.assign(years=0.5), exposure_col="years")
+    np.testing.assert_allclose(integer_scores.predicted_rate, expected_rates, rtol=1e-12, atol=0)
+    integer_tariff = export_tariff_json(
+        fitted,
+        tmp_path / "integer-categories",
+        cases=integer_cases,
+        feature_units={feature["name"]: feature["unit"] for feature in tariff["features"]},
+    )
+    integer_agreement = json.loads((integer_tariff.parent / "agreement.json").read_text())
+    assert [case["input"]["zone"] for case in integer_agreement["cases"][: len(integer_cases)]] == [
+        expected_labels[1],
+        expected_labels[3],
+        expected_labels[4],
+        None,
+    ]
+
 
 @pytest.mark.parametrize("scale", [0.0, 2.0])
 def test_typed_tariff_exports_integral_floats_and_frozen_revision(tmp_path, monkeypatch, scale):
@@ -264,6 +285,71 @@ def test_typed_tariff_exports_integral_floats_and_frozen_revision(tmp_path, monk
         scorer.score(pd.DataFrame({"grade": [2], "years": [0.5]}), exposure_col="years")
     with pytest.raises(ValueError, match=r"row 0 .*'grade' has no factor for None"):
         scorer.score(pd.DataFrame({"grade": [None], "years": [0.5]}), exposure_col="years")
+
+
+@pytest.mark.parametrize("drop_audit", [False, True])
+def test_typed_tariff_verifies_ordered_pipeline_with_numeric_text_destinations(
+    tmp_path, drop_audit
+):
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import FunctionTransformer
+
+    from azoic.preprocessing import AutoBinner, AutoGrouper
+    from azoic.workflow import _drop_columns
+
+    training = pd.DataFrame({"grade": ["a", "b"] * 16, "years": 0.5})
+    steps = [
+        (
+            "group",
+            AutoGrouper(
+                cols=["grade"],
+                exposure_col="years",
+                fixed={
+                    "grade": {
+                        "groups": [
+                            {"level": "a", "group": "١_٠٠٠"},
+                            {"level": "b", "group": "2e3"},
+                        ],
+                        "missing": "١_٠٠٠",
+                        "unseen": "2e3",
+                    },
+                },
+            ),
+        ),
+        (
+            "bin",
+            AutoBinner(
+                cols=["grade"],
+                exposure_col="years",
+                fixed={"grade": {"edges": [1500.0], "closure": "left", "missing": 0}},
+            ),
+        ),
+    ]
+    if drop_audit:
+        training.insert(0, "audit", "internal-metadata")
+        steps.append(("drop", FunctionTransformer(_drop_columns, kw_args={"columns": ["audit"]})))
+    steps.append(("glm", RiskGLM(link="log", family="poisson", exposure_col="years")))
+    fitted = Pipeline(steps).fit(training, np.tile([100.0, 330.0], len(training) // 2))
+    full_quotes = training.iloc[:4].assign(grade=["a", "b", None, "unknown"])
+    quotes = full_quotes[["grade"]]
+    path = export_tariff_json(
+        fitted, tmp_path / "typed", cases=quotes, feature_units={"grade": "category"}
+    )
+    document = json.loads(path.read_text())
+    agreement = json.loads((path.parent / "agreement.json").read_text())
+    assert [feature["name"] for feature in document["features"]] == ["grade"]
+    assert all(case["input"].keys() == {"grade"} for case in agreement["cases"])
+    scores = load_tariff_json(path).score(quotes.assign(years=0.5), exposure_col="years")
+    expected = fitted.predict(full_quotes)
+    assert expected[0] != expected[1]
+    np.testing.assert_allclose(scores.predicted_rate, expected, rtol=1e-12, atol=0)
+    _check_node_tariff(path.parent)
+
+    document["transformations"][0]["features"]["grade"]["missing"]["value"] = "1e999"
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match=r"'bin'.*destination must be a finite number"):
+        load_tariff_json(invalid)
 
 
 def test_typed_tariff_schema_validates_with_draft_2020_12(tmp_path):
