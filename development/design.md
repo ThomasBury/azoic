@@ -196,6 +196,17 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   `atol=0`, and match accept/reject outcomes exactly. The independent Node
   reader in Linux CI takes the tariff and agreement files alone. Receiving-engine
   acceptance uses the separate blind synthetic set and staging software.
+  The loader recomputes `tariff_id` from the validated content.
+- `TariffPlan` wraps a verified `azoic.tariff.1` tariff and its agreement cases
+  as `azoic.tariff-plan.1` with nonblank name, version and line of business and
+  a calendar effective date. Building or loading a plan recomputes `plan_id`
+  and `tariff_id` and replays the agreement. Identities hash sorted, compact
+  JSON without their own field; Azoic verifies them, while receivers record the
+  file's SHA-256. JSON and YAML pass one route: strict parsing with duplicate-key,
+  nonfinite, alias and tag rejection and JSON scalar rules, then strict JSON
+  validation. Saves stage, reload, then hard-link the file so an existing
+  version is never replaced. Eligibility and tier rules stay outside the plan
+  until a receiving team supplies a concrete rule and expected outcomes.
 
 ## Documentation, tutorial and packaged skills
 

@@ -21,6 +21,7 @@ import pytest
 from azoic.metrics import mean_tweedie_deviance
 from azoic.models import RiskGBM, RiskGLM
 from azoic.tariff import (
+    _document_id,
     apply_tariff,
     distill_gbm,
     export_tariff,
@@ -185,8 +186,8 @@ def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch)
 
     for damage, message in (
         ("agreement", "validation errors"),
-        ("coefficient", "staged tariff agreement case 'synthetic-0' annual rate disagrees"),
-        ("route", "staged tariff agreement case 'synthetic-6' annual rate disagrees"),
+        ("coefficient", "tariff_id does not match the document content"),
+        ("route", "tariff_id does not match the document content"),
     ):
 
         def damage_staged_file(file, content, *args, damage=damage, **kwargs):
@@ -405,7 +406,6 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
 
     document = {
         "format": "azoic.tariff.1",
-        "tariff_id": "a" * 64,
         "model": None,
         "features": [predictor],
         "loss_basis": {
@@ -420,6 +420,7 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
         "categorical_terms": [term],
         "transformations": transformations(bins, groups),
     }
+    document["tariff_id"] = _document_id(document, "tariff_id")
     path = tmp_path / "tariff.json"
     path.write_text(json.dumps(document))
     scorer = load_tariff_json(path)

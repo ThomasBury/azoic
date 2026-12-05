@@ -19,6 +19,8 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
 - ☑ [M69 — Export a standalone typed tariff](milestones/azoic-080-review-remediation.md#m69-export-a-standalone-typed-tariff).
 - ☑ [M70 — Score and verify the exported tariff](milestones/azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
+- ☑ [M71 — Deliver a versioned technical tariff](milestones/m71-tariff-plan.md).
+  Requires M69/M70; its adoption evidence joins the receiving-engine pilot.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -85,7 +87,7 @@ requires M70.
 | M62 practitioner acceptance | Recruit two medior actuaries, one senior actuary and one ML engineer. Run the chain below on the P1-verified revision, repair blockers and repeat failed tasks. |
 | M54/M55 independent maintainability | Obtain an independent maintainer's unaided installed-package [component recipe](../docs/reference/compatibility.md) reproduction and report ambiguities. Single-agent extension exercises are not independent evidence. |
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
-| External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. Deployment and rollback are downstream responsibilities. |
+| External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. After M71, include the [tariff plan adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required). Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
@@ -193,7 +195,37 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — P2 loss basis in reports — 2026-12-05
+## Latest checkpoint — M71 versioned tariff plan — 2026-12-05
+
+`TariffPlan` wraps a verified `azoic.tariff.1` tariff and its agreement cases
+as `azoic.tariff-plan.1` with a name, insurer version, calendar effective date
+and line of business. Building or loading a plan recomputes `plan_id` and
+`tariff_id` and replays the embedded agreement. `load_tariff_json` now also
+recomputes `tariff_id`. Because of that, the two staged-damage cases in the M69
+export test now stop at the identity check, before the agreement replay. JSON
+and YAML share one strict route. YAML rejects tags, aliases, and duplicate or
+non-text keys, and reads scalars by JSON rules. Saves stage, reload and
+hard-link the file, so an existing version is never replaced.
+
+The 12 plan tests passed: JSON/YAML round trips after deleting the source
+bundle, identical `plan_id` and scores, typed categories and exact edges,
+modified factor and business labels, mismatched agreements, ambiguous YAML,
+nonfinite numbers, and an existing or racing target. Node 26.9.0 verified 19
+cases from the embedded tariff and agreement. The plan and typed-tariff tests
+passed with Pydantic 2.7.0 and PyYAML 6.0.1. On Linux/Python 3.12.7,
+`just check` passed Ruff, Ty and 1,606 tests, with four skips and two expected
+failures. `just docs-build` and `git diff --check` passed. Fresh wheel and
+sdist installs passed the distribution smokes, which load and score a saved
+YAML plan in a fresh process. The verified checkout wheel has SHA-256
+`4f933f974d7dd3de1de6c67c5821a5459bd021cd0e8750f5a202c8a1d1b31801`.
+Hosted CI is unverified for this branch.
+
+No engineering milestone remains pending. P3 and the
+[M71 adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required)
+require participants and staging access. The next action is maintainer review
+of this branch.
+
+## Previous checkpoint — P2 loss basis in reports — 2026-12-05
 
 The shared and visible freMTPL2 configurations record EUR, observed recorded
 claim cost with an unspecified valuation basis, the per-claim cap derived from

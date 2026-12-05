@@ -384,6 +384,31 @@ with tempfile.TemporaryDirectory() as folder:
     np.testing.assert_allclose(
         scores.predicted_period_cost, scores.predicted_rate * 0.5, rtol=1e-12, atol=0
     )
+    plan = azoic.TariffPlan.from_export(
+        typed_path,
+        name="Installed motor",
+        version="1.10",
+        effective_date="2027-01-01",
+        line_of_business="motor",
+    )
+    plan.save(directory / "plan.yaml")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import pandas as pd\n"
+            "from azoic import TariffPlan\n"
+            "plan = TariffPlan.load('plan.yaml')\n"
+            "assert plan.version == '1.10'\n"
+            "quotes = pd.read_parquet('input.parquet').assign(e=0.5)\n"
+            "plan.score(quotes, exposure_col='e').to_parquet('plan-scores.parquet')\n",
+        ],
+        cwd=directory,
+        check=True,
+    )
+    pd.testing.assert_frame_equal(
+        pd.read_parquet(directory / "plan-scores.parquet"), scores, rtol=0, atol=0
+    )
 print("Frozen final evaluation, full refit and fresh-process production agreement/scoring passed")
 
 
