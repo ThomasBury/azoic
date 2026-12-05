@@ -1937,6 +1937,61 @@ def _validate_plain[Document: BaseModel](model: type[Document], data: Any) -> Do
     return model.model_validate_json(payload)
 
 
+type _TariffTermKey = tuple[str, str, tuple[str, bool | int | float | str], str]
+
+
+def _tariff_terms(tariff: _TariffJSON) -> dict[_TariffTermKey, float]:
+    kinds = {feature.name: feature.input_kind for feature in tariff.features}
+    terms: dict[_TariffTermKey, float] = {
+        (term.feature, "numeric", ("", ""), kinds[term.feature]): term.log_coefficient
+        for term in tariff.numeric_terms
+    }
+    for term in tariff.categorical_terms:
+        for row in term.levels:
+            level = (row.level.type, _label_value(row.level))
+            terms[term.feature, "categorical", level, kinds[term.feature]] = row.factor
+    return terms
+
+
+def _compare_tariff_values(before: float | None, after: float | None) -> dict[str, Any]:
+    difference = None
+    if before is None:
+        status = "added"
+    elif after is None:
+        status = "removed"
+    else:
+        change = after - before
+        difference = change if isfinite(change) else None
+        status = "unchanged" if before == after else "changed"
+    return {"before": before, "after": after, "difference": difference, "status": status}
+
+
+def _tariff_routes(tariff: _TariffJSON) -> dict[str, list[dict[str, Any]]]:
+    routes: dict[str, list[dict[str, Any]]] = {}
+    for step in tariff.transformations:
+        for feature, mapping in step.features.items():
+            data = mapping.model_dump(mode="json")
+            if isinstance(mapping, _GroupMapping):
+                data["groups"].sort(key=lambda row: (row["level"]["type"], row["level"]["value"]))
+            routes.setdefault(feature, []).append(
+                {"step": step.step, "type": step.type, "mapping": data}
+            )
+    return routes
+
+
+def _tariff_plan_metadata(plan: _TariffPlanJSON) -> dict[str, Any]:
+    return {
+        "plan_id": plan.plan_id,
+        "tariff_id": plan.tariff.tariff_id,
+        "name": plan.name,
+        "version": plan.version,
+        "effective_date": plan.effective_date,
+        "line_of_business": plan.line_of_business,
+        "prediction_unit": plan.tariff.prediction_unit,
+        "loss_basis": plan.tariff.loss_basis.model_dump(mode="json"),
+    }
+
+
 class TariffPlan:
     """A named, dated business version of a verified ``azoic.tariff.1`` tariff.
 
@@ -2050,6 +2105,51 @@ class TariffPlan:
         for trace in traces:
             trace.update(plan_id=self.plan_id, version=self.version)
         return scores, traces
+
+    def compare_versions(self, other: TariffPlan) -> dict[str, Any]:
+        """Compare stored tariff values and routing with this plan as the before version.
+
+        The JSON-compatible result includes metadata for both plans, the base
+        rate, term differences, and ordered routing for every transformed feature.
+        Use :meth:`score` on both plans to measure the price difference for quotes.
+        """
+        before, after = self._document.tariff, other._document.tariff
+        before_terms, after_terms = _tariff_terms(before), _tariff_terms(after)
+        terms = []
+        for key in sorted(before_terms.keys() | after_terms.keys()):
+            feature, kind, (tag, level), input_kind = key
+            terms.append(
+                {
+                    "feature": feature,
+                    "kind": kind,
+                    "input_kind": input_kind,
+                    "level": _label_json(level) if tag else None,
+                    **_compare_tariff_values(before_terms.get(key), after_terms.get(key)),
+                }
+            )
+
+        before_routes, after_routes = _tariff_routes(before), _tariff_routes(after)
+        routing = []
+        for feature in sorted(before_routes.keys() | after_routes.keys()):
+            old_rules, new_rules = before_routes.get(feature, []), after_routes.get(feature, [])
+            routing.append(
+                {
+                    "feature": feature,
+                    "before": old_rules,
+                    "after": new_rules,
+                    "changed": [(rule["type"], rule["mapping"]) for rule in old_rules]
+                    != [(rule["type"], rule["mapping"]) for rule in new_rules],
+                }
+            )
+
+        return {
+            "before": _tariff_plan_metadata(self._document),
+            "after": _tariff_plan_metadata(other._document),
+            "loss_basis_changed": before.loss_basis != after.loss_basis,
+            "base_rate": _compare_tariff_values(before.base_rate, after.base_rate),
+            "terms": terms,
+            "routing": routing,
+        }
 
     @property
     def plan_id(self) -> str:

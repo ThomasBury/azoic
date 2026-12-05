@@ -212,6 +212,11 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   validation. Saves stage, reload, then hard-link the file so an existing
   version is never replaced. Eligibility and tier rules stay outside the plan
   until a receiving team supplies a concrete rule and expected outcomes.
+- `TariffPlan.compare_versions` compares verified stored data in a deterministic
+  order. Term identity includes the predictor and term kinds and the tagged
+  categorical level. Routing compares each predictor's ordered rules and typed
+  destinations, independent of step names and group-entry order. Pricing impact
+  is measured by scoring the same quotes with each saved plan.
 
 ## Documentation, tutorial and packaged skills
 

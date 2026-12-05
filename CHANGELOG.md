@@ -18,6 +18,8 @@
 - Trace a quote's price with `score_with_trace` on a standalone scorer or saved
   tariff plan. Each trace records routing, factors, running annual rates and
   the exact scored price for its row position.
+- Compare two saved tariff plans with `compare_versions` for changes in their
+  loss basis, base rate, numeric coefficients, categorical factors and routing.
 - `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
   duplicate JSON keys, regardless of filename.
 - The freMTPL2 experiments and reports retain the configured per-claim cap's

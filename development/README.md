@@ -25,8 +25,8 @@ results and the exact next action in the checkpoint, then stop.
   tutorial claim cap precision.
 - ☑ [M72 — Trace how a quote was rated](../docs/guide/operations.md#trace-how-a-quote-was-rated)
   with `score_with_trace`.
-- ☐ M73 — Compare two saved tariff versions with `compare_versions`. Requires
-  the reviewed M71 baseline and follows the M72 handoff.
+- ☑ [M73 — Compare two saved tariff versions](../docs/guide/operations.md#compare-two-saved-tariff-versions)
+  with `compare_versions`.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -201,7 +201,32 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M72 quote traces — 2026-12-05
+## Latest checkpoint — M73 tariff version comparison — 2026-12-05
+
+Started after the M72 handoff. The working tree includes the validated M72
+changes on the reviewed M71 merge at `d780ffdcb00cf86c6b473c1ac01d063fb32f2c7f`.
+
+The stored plan comparison reports metadata, loss basis, typed terms, and each
+transformed feature's ordered rules. The extracted operations example reproduced
+the change from EUR 75 to EUR 50 for a half-year quote after a bin closure changed.
+All 140 focused tariff and plan tests passed, including Node agreement checks.
+`just check` passed Ruff, Ty and 1,618 tests, with four skips, two expected
+failures and 94 warnings (587.99 seconds). `just docs-build` and
+`git diff --check` passed.
+
+PEP 517 built both artifacts with the declared backend, `uv-build` 0.11.33.
+Fresh Linux/Python 3.12.7 wheel and sdist environments passed `uv pip check`
+and the full distribution smokes. The fresh-process check compared saved YAML
+and JSON plans and serialized the diff as strict JSON. The source install
+reported that the uv 0.12.15 runner is outside the declared backend range.
+
+On 2026-12-06, fetched `main` and confirmed the reviewed M71 merge is the PR
+base. The delivery branch contains both M72 and M73 in separate commits. The
+package, lock entry and packaged skill metadata agree on `0.8.0`. GitHub and
+PyPI had no release at that version, so the existing version is retained.
+Next, review the combined PR and verify CI on its head before maintainer merge.
+
+## Previous checkpoint — M72 quote traces — 2026-12-05
 
 Started from `main` at `d780ffdcb00cf86c6b473c1ac01d063fb32f2c7f` after
 verifying that it matches GitHub `main` and contains the reviewed M71 fixes
