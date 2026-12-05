@@ -933,6 +933,91 @@ Scoring returns the same unrounded annual rates and period costs as
 `tariff` and `agreement` objects to `tariff.json` and `agreement.json` and run
 the reference verifier or the receiving engine on them.
 
+### Trace how a quote was rated
+
+Use `score_with_trace` to see which rules and factors produced a quote's
+price. For a half-year quote with a base rate of EUR 100, a routed age factor
+of 1.5 and all other factors equal to 1, the running annual rate reaches
+EUR 150 and the period cost is EUR 75.
+
+```python
+import json
+
+import pandas as pd
+
+from azoic import TariffPlan
+
+plan = TariffPlan.load("private-motor-2027.1.json")
+quote = pd.read_parquet("synthetic-cases.parquet").head(1).assign(exposure_years=0.5)
+scores, traces = plan.score_with_trace(quote, exposure_col="exposure_years")
+print(json.dumps(traces[0], indent=2, allow_nan=False))
+```
+
+The `scores` DataFrame matches `score`. Each trace identifies its quote by
+zero-based row position and records the `tariff_id`, `plan_id` and `version`.
+The same method on a standalone scorer from `load_tariff_json` records the
+`tariff_id` alone.
+
+Read `routing` in order to follow each rule's tagged input and destination.
+Routes are `edge` for a bin lookup, `group` for a matching category, `missing`
+for missing input, and `unseen` for an unmatched category. A bin lookup reports
+a zero-based `bin_number`. Other routes report `null` for that field, and a
+missing input appears as `null`.
+
+Read `terms` to follow the annual rate from the exported `base_rate`, which
+already reflects any applied calibration. Numeric terms show the log
+coefficient, its product with the input (`contribution`) and the exponentiated
+factor. Categorical terms show the tagged level and its stored factor.
+Each `running_rate` comes from the accumulated log rate. Unrepresentable
+contributions, numeric factors and running rates appear as `null`. A zero
+base gives a zero running rate. The trace ends with `exposure_years` and the
+exact unrounded `predicted_rate` and `predicted_period_cost`.
+
+### Compare two saved tariff versions
+
+Call `before.compare_versions(after)` to see the stored pricing changes. For
+example, both of these motor plans have a base rate of EUR 100, a bin edge at
+age 30, and factors of 1 for the lower bin and 1.5 for the upper bin. The new
+plan puts age 30 in the lower bin. Scoring the same half-year quote shows a
+period cost of EUR 75 before and EUR 50 after, a decrease of EUR 25.
+
+```python
+import json
+
+import pandas as pd
+
+from azoic import TariffPlan
+
+before = TariffPlan.load("private-motor-2027.1.json")
+after = TariffPlan.load("private-motor-2027.2.json")
+comparison = before.compare_versions(after)
+print(json.dumps(comparison, indent=2, allow_nan=False))
+
+quotes = pd.DataFrame({"driver_age": [30.0], "exposure_years": [0.5]})
+impact = pd.DataFrame({
+    "before": before.score(quotes, exposure_col="exposure_years")["predicted_period_cost"],
+    "after": after.score(quotes, exposure_col="exposure_years")["predicted_period_cost"],
+})
+impact["difference"] = impact["after"] - impact["before"]
+print(impact.round(2))
+```
+
+The comparison reports each plan's IDs, business labels, prediction unit and
+loss basis. Check `loss_basis_changed` before interpreting term differences.
+`base_rate` and `terms` show the before and after values, their difference
+(after minus before), and the status `unchanged`, `changed`, `added` or
+`removed`. Numeric terms use log coefficients. Categorical terms use stored
+factors and match levels by type and value. A predictor kind change produces
+a removal and an addition. A missing value or a difference outside the
+finite floating-point range appears as `null`.
+
+`routing` lists the rules on each side for every transformed feature, in
+scoring order. The `changed` flag compares bin edges, closure, label order
+and missing destinations, or typed group mappings and their missing and
+unseen destinations. Renaming a step or reordering entries within a group
+mapping leaves that flag false. In this example the base and terms stay the
+same, and the change in bin closure accounts for the price difference.
+
 ## Operational checklist
 
 - Preserve the config, data fingerprint, and generated report together.

@@ -392,16 +392,46 @@ with tempfile.TemporaryDirectory() as folder:
         line_of_business="motor",
     )
     plan.save(directory / "plan.yaml")
+    next_plan = azoic.TariffPlan.from_export(
+        typed_path,
+        name="Installed motor",
+        version="1.11",
+        effective_date="2027-02-01",
+        line_of_business="motor",
+    )
+    next_plan.save(directory / "plan-next.json")
     subprocess.run(
         [
             sys.executable,
             "-c",
+            "import json\n"
             "import pandas as pd\n"
             "from azoic import TariffPlan\n"
             "plan = TariffPlan.load('plan.yaml')\n"
             "assert plan.version == '1.10'\n"
+            "next_plan = TariffPlan.load('plan-next.json')\n"
+            "diff = plan.compare_versions(next_plan)\n"
+            "assert diff['before']['plan_id'] == plan.plan_id\n"
+            "assert diff['after']['plan_id'] == next_plan.plan_id\n"
+            "assert diff['before']['tariff_id'] == diff['after']['tariff_id']\n"
+            "assert diff['before']['version'] == '1.10' and diff['after']['version'] == '1.11'\n"
+            "assert diff['base_rate']['status'] == 'unchanged'\n"
+            "assert all(row['status'] == 'unchanged' for row in diff['terms'])\n"
+            "assert not any(row['changed'] for row in diff['routing'])\n"
+            "assert not diff['loss_basis_changed']\n"
+            "assert json.loads(json.dumps(diff, allow_nan=False)) == diff\n"
             "quotes = pd.read_parquet('input.parquet').assign(e=0.5)\n"
-            "plan.score(quotes, exposure_col='e').to_parquet('plan-scores.parquet')\n",
+            "scores, traces = plan.score_with_trace(quotes, exposure_col='e')\n"
+            "pd.testing.assert_frame_equal(scores, plan.score(quotes, exposure_col='e'), "
+            "rtol=0, atol=0)\n"
+            "assert len(traces) == len(quotes)\n"
+            "for i, trace in enumerate(traces):\n"
+            "    assert trace['row'] == i and trace['version'] == plan.version\n"
+            "    assert trace['plan_id'] == plan.plan_id and trace['tariff_id'] == plan.tariff_id\n"
+            "    assert trace['predicted_rate'] == scores.predicted_rate.iloc[i]\n"
+            "    assert trace['predicted_period_cost'] == scores.predicted_period_cost.iloc[i]\n"
+            "    json.dumps(trace, allow_nan=False)\n"
+            "scores.to_parquet('plan-scores.parquet')\n",
         ],
         cwd=directory,
         check=True,
