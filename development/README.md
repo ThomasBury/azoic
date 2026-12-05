@@ -16,7 +16,7 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M67 — Measure and reduce large-review time](archive/m67-review-performance.md).
 - ☑ [M68 — Let reviewers decide after seeing the evidence](archive/m68-review-decisions.md).
 - ☑ [P1 — Verify the workbook from raw quote inputs](milestones/azoic-080-review-remediation.md#p1-verify-the-workbook-from-raw-quote-inputs).
-- ☐ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
+- ☑ [P2 — Carry the loss basis into reports](milestones/azoic-080-review-remediation.md#p2-carry-the-loss-basis-into-reports).
 - ☑ [M69 — Export a standalone typed tariff](milestones/azoic-080-review-remediation.md#m69-export-a-standalone-typed-tariff).
 - ☑ [M70 — Score and verify the exported tariff](milestones/azoic-080-review-remediation.md#m70-score-and-verify-the-exported-tariff).
 
@@ -193,7 +193,29 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M70 pull request review — 2026-12-05
+## Latest checkpoint — P2 loss basis in reports — 2026-12-05
+
+The shared and visible freMTPL2 configurations record EUR, observed recorded
+claim cost with an unspecified valuation basis, the per-claim cap derived from
+`CLAIM_CAP`, and the exclusion of positive-count policies without severity
+records. The model card, the saved experiment YAML and the CLI model card carry
+these fields, and the reporting chapter asserts them. The diagnostics and
+frequency–severity chapters now print their comparisons from the computed
+tables. The rendered values showed that the replaced prose was stale: the
+direct GLM's raw deviance is 75.03 rather than 75.34, and its Gini is 0.320
+rather than 0.310.
+
+The experiments, diagnostics, reporting and frequency–severity chapters rendered
+from the cached freMTPL2 data with Quarto 1.9.38. The 30 tutorial tests passed,
+including the canonical-configuration equality and identical train/test
+membership. On Linux/Python 3.12.7, `just check` passed Ruff, Ty and 1,594
+tests, with four skips and two expected failures. `just docs-build` and
+`git diff --check` passed. Rendered files and data remain ignored.
+
+Next, start M71 by recording the tariff plan milestone and adding its failing
+round-trip regression.
+
+## Previous checkpoint — M70 pull request review — 2026-12-05
 
 [PR #33](https://github.com/ThomasBury/azoic/pull/33) delivers M69 and M70
 for the prepared 0.8.0 release. The follow-up verifies native pipelines

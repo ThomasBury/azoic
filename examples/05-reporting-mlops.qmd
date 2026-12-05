@@ -1,6 +1,8 @@
 # Reporting, MLflow, and the CLI
 
-One experiment fits both main models and gets a Markdown model card. A standalone
+One experiment fits both main models and gets a Markdown model card. The card's
+portfolio basis repeats the currency, valuation note and adjustments declared in
+the shared configuration, and the saved YAML keeps them for the CLI. A standalone
 HTML comparison dashboard and comparison table collect their diagnostics.
 Reports and MLflow use **raw run predictions**, as in the
 [prediction-scale convention](03-diagnostics.qmd#prediction-scales-used-in-this-book).
@@ -35,8 +37,11 @@ dashboard_path.write_text(comparison_dashboard(runs), encoding="utf-8")
 #| code-fold: true
 #| code-summary: "Verify report artifacts and display raw metrics"
 assert metrics["model"].nunique() == 2
-assert card_path.stat().st_size > 0
 assert dashboard_path.stat().st_size > 0
+card = card_path.read_text(encoding="utf-8")
+assert "- currency: EUR" in card
+assert f"- claim_valuation_basis: {experiment_config.spec.claim_valuation_basis}" in card
+assert "; ".join(experiment_config.spec.adjustments) in card
 print("Held-out comparison — raw rates")
 display(metrics[["config", "model", "gini_test", "op_ratio_test", "deviance_test"]])
 ```
@@ -116,7 +121,8 @@ config_yaml = ARTIFACT_DIR / "experiment_config.yaml"
 config_yaml.write_text(
     yaml.safe_dump(experiment_config.model_dump(exclude_none=True)), encoding="utf-8"
 )
-assert config_yaml.stat().st_size > 0
+saved_config = ExperimentConfig.model_validate(yaml.safe_load(config_yaml.read_text()))
+assert saved_config.spec == experiment_config.spec
 print("Wrote experiment_config.yaml")
 ```
 
@@ -169,7 +175,7 @@ subprocess.run(
     capture_output=True,
     text=True,
 )
-assert cli_card.stat().st_size > 0
+assert "- currency: EUR" in cli_card.read_text(encoding="utf-8")
 print(cli_card.read_text()[:600])
 ```
 

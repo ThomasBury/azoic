@@ -210,6 +210,12 @@ def make_experiment_config(data_path, random_state=RANDOM_STATE):
             target="claim_amount",
             exposure="exposure",
             claim_count="claim_count",
+            currency="EUR",
+            claim_valuation_basis="observed recorded claim cost; valuation basis unspecified",
+            adjustments=[
+                f"each recorded claim capped at EUR {CLAIM_CAP:,.0f} before policy aggregation",
+                "policies with a positive claim count and no severity records excluded",
+            ],
         ),
         features=FEATURES,
         preprocessing=PreprocessingSpec(
