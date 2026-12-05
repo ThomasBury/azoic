@@ -7,7 +7,10 @@ observed claim amount exactly, and the structural (non-recalibrated) tariff's
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from stat import S_IMODE
 
@@ -21,10 +24,451 @@ from azoic.tariff import (
     apply_tariff,
     distill_gbm,
     export_tariff,
+    export_tariff_json,
     extract_tariff,
+    load_tariff_json,
     recalibrate_for_total,
+    revise_tariff,
 )
 from tests.conftest import make_synthetic_portfolio
+
+
+def _check_node_tariff(directory):
+    node = shutil.which("node")
+    if node is not None:
+        subprocess.run(
+            [node, str(Path(__file__).with_name("verify_tariff.mjs").resolve()), str(directory)],
+            cwd=directory,
+            check=True,
+        )
+
+
+def test_typed_tariff_preserves_raw_probe_types_and_order(tmp_path, monkeypatch):
+    from itertools import product
+
+    from sklearn.pipeline import Pipeline
+
+    from azoic.preprocessing import AutoBinner, AutoGrouper
+
+    large_int = 2**53
+    labels = [True, 2, "2", large_int, large_int + 1]
+    routes = [2, "int", "2", "large-a", "large-b"]
+    training = pd.DataFrame(
+        product(labels, [29.0, 30.0, 31.0], [24.0, 25.0, 26.0], [1e9, 2e9]),
+        columns=["zone", "age_left", "age_right", "insured_cents"],
+    )
+    targets = (
+        training.zone.map(dict(zip(labels, [1.0, 2.0, 3.0, 4.0, 5.0], strict=True)))
+        * np.where(training.age_left < 30, 55.0, 70.0)
+        * np.where(training.age_right <= 25, 1.0, 1.2)
+        * np.exp(training.insured_cents * 1e-10)
+    )
+    fitted = Pipeline(
+        [
+            (
+                "bins",
+                AutoBinner(
+                    cols=["age_left", "age_right"],
+                    fixed={
+                        "age_left": {"edges": [30.0], "closure": "left", "missing": 0},
+                        "age_right": {"edges": [25.0], "closure": "right", "missing": 1},
+                    },
+                ),
+            ),
+            (
+                "groups",
+                AutoGrouper(
+                    cols=["zone"],
+                    fixed={
+                        "zone": {
+                            "groups": [
+                                {"level": label, "group": route}
+                                for label, route in zip(labels, routes, strict=True)
+                            ],
+                            "missing": 2,
+                            "unseen": "2",
+                        }
+                    },
+                ),
+            ),
+            ("glm", RiskGLM(link="log", family="poisson")),
+        ]
+    ).fit(training, targets)
+    raw = pd.DataFrame({"zone": pd.Series([*labels, 2.0, None], dtype=object)})
+    raw = raw.assign(age_left=29.0, age_right=25.0, insured_cents=1e10)
+    path = export_tariff_json(
+        fitted,
+        tmp_path / "typed",
+        cases=raw,
+        feature_units={
+            "zone": "category",
+            "age_left": "years",
+            "age_right": "years",
+            "insured_cents": "cents",
+        },
+    )
+    tariff = json.loads(path.read_text())
+    bundle = json.loads((path.parent / "agreement.json").read_text())
+    assert tariff["format"] == bundle["format"] == "azoic.tariff.1"
+    assert tariff["tariff_id"] == bundle["tariff_id"]
+    assert [step["step"] for step in tariff["transformations"]] == ["bins", "groups"]
+    numeric_index = fitted[-1].backend_.term_names_.index("insured_cents")
+    assert tariff["numeric_terms"] == [
+        {"feature": "insured_cents", "log_coefficient": fitted[-1].coef_[numeric_index]}
+    ]
+    mappings = tariff["transformations"][0]["features"]
+    assert (mappings["age_left"]["closure"], mappings["age_right"]["closure"]) == ("left", "right")
+    group = tariff["transformations"][1]["features"]["zone"]
+    assert group["missing"] == {"type": "int", "value": "2"}
+    assert group["unseen"] == {"type": "str", "value": "2"}
+    expected_labels = [
+        {"type": "bool", "value": True},
+        {"type": "int", "value": "2"},
+        {"type": "str", "value": "2"},
+        {"type": "int", "value": str(large_int)},
+        {"type": "int", "value": str(large_int + 1)},
+    ]
+    assert [entry["level"] for entry in group["groups"]] == expected_labels
+    assert [case["input"]["zone"] for case in bundle["cases"][: len(raw)]] == [
+        *expected_labels,
+        {"type": "float", "value": 2.0},
+        None,
+    ]
+    assert bundle["cases"][3]["expected_rate"] != bundle["cases"][4]["expected_rate"]
+    assert bundle["cases"][1]["expected_rate"] != bundle["cases"][5]["expected_rate"]
+    assert bundle["cases"][2]["expected_rate"] == bundle["cases"][5]["expected_rate"]
+    _check_node_tariff(path.parent)
+
+    scorer = load_tariff_json(path)
+    accepted = []
+    for case in bundle["cases"]:
+        values = {
+            key: (
+                int(value["value"])
+                if value["type"] == "int"
+                else float(value["value"])
+                if value["type"] == "nonfinite"
+                else value["value"]
+            )
+            if value is not None
+            else None
+            for key, value in case["input"].items()
+        }
+        frame = pd.DataFrame([values], dtype=object)
+        frame[list(raw.columns[1:])] = frame[list(raw.columns[1:])].astype(float)
+        if case["outcome"] == "reject":
+            assert case["case"] in {
+                "age_left-nonfinite",
+                "age_right-nonfinite",
+                "insured_cents-missing",
+                "insured_cents-nonfinite",
+            }
+            with pytest.raises(ValueError, match=r"quote row 0 .*must be a finite number"):
+                scorer.score(frame.assign(years=case["exposure_years"]), exposure_col="years")
+        else:
+            rate = fitted.predict(frame)[0]
+            assert case["expected_rate"] == pytest.approx(rate, rel=1e-12, abs=0)
+            assert case["expected_period_cost"] == case["expected_rate"] * 0.5
+            accepted.append((frame, rate))
+    frames, rates = zip(*accepted, strict=True)
+    np.testing.assert_allclose(fitted.predict(pd.concat(frames)), rates, rtol=1e-12, atol=0)
+    quotes = pd.concat(frames).assign(years=np.linspace(0, 1, len(frames)))
+    scores = scorer.score(quotes, exposure_col="years")
+    pd.testing.assert_index_equal(scores.index, quotes.index)
+    np.testing.assert_allclose(scores.predicted_rate, rates, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(
+        scores.predicted_period_cost, np.asarray(rates) * quotes.years, rtol=1e-12, atol=0
+    )
+
+    before = {item.name: item.read_bytes() for item in path.parent.iterdir()}
+    write = Path.write_text
+
+    for damage, message in (
+        ("agreement", "validation errors"),
+        ("coefficient", "staged tariff agreement case 'synthetic-0' annual rate disagrees"),
+        ("route", "staged tariff agreement case 'synthetic-6' annual rate disagrees"),
+    ):
+
+        def damage_staged_file(file, content, *args, damage=damage, **kwargs):
+            if damage == "agreement" and file.name == "agreement.json":
+                content = '{"format": "azoic.tariff.1", "cases": []}'
+            elif damage != "agreement" and file.name == "tariff.json":
+                document = json.loads(content)
+                if damage == "coefficient":
+                    document["numeric_terms"][0]["log_coefficient"] *= 2
+                else:
+                    mapping = document["transformations"][1]["features"]["zone"]
+                    mapping["missing"] = mapping["unseen"]
+                content = json.dumps(document)
+            return write(file, content, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "write_text", damage_staged_file)
+            with pytest.raises(ValueError, match=message):
+                export_tariff_json(
+                    fitted,
+                    tmp_path / "failed",
+                    cases=raw,
+                    feature_units={
+                        feature["name"]: feature["unit"] for feature in tariff["features"]
+                    },
+                )
+        assert list(tmp_path.iterdir()) == [path.parent]
+        assert {item.name: item.read_bytes() for item in path.parent.iterdir()} == before
+
+    integer_cases = raw.iloc[[1, 3, 4, 6]].copy()
+    integer_cases["zone"] = pd.Categorical(integer_cases["zone"].tolist())
+    assert integer_cases["zone"].cat.categories.dtype == np.dtype("int64")
+    expected_rates = fitted.predict(integer_cases)
+    assert len(set(expected_rates)) == len(integer_cases)
+    integer_scores = scorer.score(integer_cases.assign(years=0.5), exposure_col="years")
+    np.testing.assert_allclose(integer_scores.predicted_rate, expected_rates, rtol=1e-12, atol=0)
+    integer_tariff = export_tariff_json(
+        fitted,
+        tmp_path / "integer-categories",
+        cases=integer_cases,
+        feature_units={feature["name"]: feature["unit"] for feature in tariff["features"]},
+    )
+    integer_agreement = json.loads((integer_tariff.parent / "agreement.json").read_text())
+    assert [case["input"]["zone"] for case in integer_agreement["cases"][: len(integer_cases)]] == [
+        expected_labels[1],
+        expected_labels[3],
+        expected_labels[4],
+        None,
+    ]
+
+
+@pytest.mark.parametrize("scale", [0.0, 2.0])
+def test_typed_tariff_exports_integral_floats_and_frozen_revision(tmp_path, monkeypatch, scale):
+    training = pd.DataFrame({"grade": pd.Categorical([2.0, 4.0] * 8)})
+    observed = np.tile([123.0, 317.0], len(training) // 2)
+    fitted = RiskGLM(family="poisson", link="log").fit(training, observed)
+    revised = revise_tariff(
+        fitted,
+        [{"feature": "grade", "level": 4.0, "factor": 4.0, "reason": "Approved"}],
+        X=training.assign(years=0.5),
+        y=observed * scale,
+        exposure_col="years",
+    )
+
+    def reject(*args, **kwargs):
+        pytest.fail("tariff export unexpectedly fit or recalibrated")
+
+    monkeypatch.setattr(RiskGLM, "fit", reject)
+    monkeypatch.setattr("azoic.tariff.recalibrate_for_total", reject)
+    with pytest.raises(ValueError, match="integer-valued float category label"):
+        export_tariff(revised, tmp_path / "rejected.xlsx", recalibrate=False)
+
+    path = export_tariff_json(
+        revised, tmp_path / "typed", cases=training.iloc[:2], feature_units={"grade": "category"}
+    )
+    tariff = json.loads(path.read_text())
+    cases = json.loads((path.parent / "agreement.json").read_text())["cases"]
+    assert tariff["base_rate"] == revised.tariff["base_rate"]
+    assert tariff["categorical_terms"][0]["levels"][1] == {
+        "level": {"type": "float", "value": 4.0},
+        "factor": 4.0,
+    }
+    rates = [case["expected_rate"] for case in cases[:2]]
+    np.testing.assert_allclose(rates, revised.predict(training.iloc[:2]), rtol=1e-12, atol=0)
+    assert sum(rates) * 0.5 * (len(training) // 2) == pytest.approx(sum(observed) * scale)
+    assert {case["case"] for case in cases if case["outcome"] == "reject"} == {
+        "grade-missing",
+        "grade-unseen",
+    }
+    _check_node_tariff(path.parent)
+    scorer = load_tariff_json(path)
+    scores = scorer.score(training.assign(years=0.5), exposure_col="years")
+    np.testing.assert_allclose(scores.predicted_rate, revised.predict(training), rtol=1e-12, atol=0)
+    assert scores.predicted_period_cost.sum() == pytest.approx(sum(observed) * scale)
+    with pytest.raises(ValueError, match=r"row 0 .*'grade' has no factor for 2 \(int\)"):
+        scorer.score(pd.DataFrame({"grade": [2], "years": [0.5]}), exposure_col="years")
+    with pytest.raises(ValueError, match=r"row 0 .*'grade' has no factor for None"):
+        scorer.score(pd.DataFrame({"grade": [None], "years": [0.5]}), exposure_col="years")
+
+
+@pytest.mark.parametrize("drop_audit", [False, True])
+def test_typed_tariff_verifies_ordered_pipeline_with_numeric_text_destinations(
+    tmp_path, drop_audit
+):
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import FunctionTransformer
+
+    from azoic.preprocessing import AutoBinner, AutoGrouper
+    from azoic.workflow import _drop_columns
+
+    training = pd.DataFrame({"grade": ["a", "b"] * 16, "years": 0.5})
+    steps = [
+        (
+            "group",
+            AutoGrouper(
+                cols=["grade"],
+                exposure_col="years",
+                fixed={
+                    "grade": {
+                        "groups": [
+                            {"level": "a", "group": "١_٠٠٠"},
+                            {"level": "b", "group": "2e3"},
+                        ],
+                        "missing": "١_٠٠٠",
+                        "unseen": "2e3",
+                    },
+                },
+            ),
+        ),
+        (
+            "bin",
+            AutoBinner(
+                cols=["grade"],
+                exposure_col="years",
+                fixed={"grade": {"edges": [1500.0], "closure": "left", "missing": 0}},
+            ),
+        ),
+    ]
+    if drop_audit:
+        training.insert(0, "audit", "internal-metadata")
+        steps.append(("drop", FunctionTransformer(_drop_columns, kw_args={"columns": ["audit"]})))
+    steps.append(("glm", RiskGLM(link="log", family="poisson", exposure_col="years")))
+    fitted = Pipeline(steps).fit(training, np.tile([100.0, 330.0], len(training) // 2))
+    full_quotes = training.iloc[:4].assign(grade=["a", "b", None, "unknown"])
+    quotes = full_quotes[["grade"]]
+    path = export_tariff_json(
+        fitted, tmp_path / "typed", cases=quotes, feature_units={"grade": "category"}
+    )
+    document = json.loads(path.read_text())
+    agreement = json.loads((path.parent / "agreement.json").read_text())
+    assert [feature["name"] for feature in document["features"]] == ["grade"]
+    assert all(case["input"].keys() == {"grade"} for case in agreement["cases"])
+    scores = load_tariff_json(path).score(quotes.assign(years=0.5), exposure_col="years")
+    expected = fitted.predict(full_quotes)
+    assert expected[0] != expected[1]
+    np.testing.assert_allclose(scores.predicted_rate, expected, rtol=1e-12, atol=0)
+    _check_node_tariff(path.parent)
+
+    document["transformations"][0]["features"]["grade"]["missing"]["value"] = "1e999"
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match=r"'bin'.*destination must be a finite number"):
+        load_tariff_json(invalid)
+
+
+def test_typed_tariff_schema_validates_with_draft_2020_12(tmp_path):
+    validator = pytest.importorskip("jsonschema").Draft202012Validator
+    training = pd.DataFrame(
+        {"grade": pd.Categorical([2.0, 4.0] * 8), "flag": [True, True, False, False] * 4}
+    )
+    fitted = RiskGLM(family="poisson", link="log").fit(
+        training, np.tile([10.0, 30.0, 5.0, 15.0], 4)
+    )
+    path = export_tariff_json(
+        fitted,
+        tmp_path / "typed",
+        cases=training.iloc[:4],
+        feature_units={"grade": "category", "flag": "dimensionless"},
+    )
+    schema = json.loads((path.parent / "tariff.schema.json").read_text())
+    document = json.loads(path.read_text())
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    validator.check_schema(schema)
+    validator(schema).validate(document)
+    assert not validator(schema).is_valid({**document, "base_rate": "10.0"})
+    assert not validator(schema).is_valid({**document, "unexpected": True})
+    cases = json.loads((path.parent / "agreement.json").read_text())["cases"]
+    assert cases[0]["input"]["flag"] == {"type": "bool", "value": True}
+    np.testing.assert_allclose(
+        [case["expected_rate"] for case in cases[:4]],
+        fitted.predict(training.iloc[:4]),
+        rtol=1e-12,
+        atol=0,
+    )
+
+
+def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
+    low = {"type": "str", "value": "low"}
+    high = {"type": "str", "value": "high"}
+    usual = {"type": "str", "value": "usual"}
+    special = {"type": "int", "value": "2"}
+    bins = {"edges": [30.0], "closure": "right", "labels": [low, high], "missing": high}
+    entry = {"level": high, "group": special}
+    groups = {"groups": [entry], "missing": usual, "unseen": usual}
+    predictor = {"name": "age", "input_kind": "numeric", "unit": "years"}
+    term = {
+        "feature": "age",
+        "levels": [{"level": usual, "factor": 1.0}, {"level": special, "factor": 2.0}],
+    }
+
+    def transformations(bin_mapping, group_mapping):
+        return [
+            {"step": "bin_age", "type": "bins", "features": {"age": bin_mapping}},
+            {"step": "group_age", "type": "groups", "features": {"age": group_mapping}},
+        ]
+
+    document = {
+        "format": "azoic.tariff.1",
+        "tariff_id": "a" * 64,
+        "model": None,
+        "features": [predictor],
+        "loss_basis": {
+            "currency": "EUR",
+            "observation_period": None,
+            "claim_valuation_basis": None,
+            "adjustments": [],
+        },
+        "prediction_unit": "claim currency per exposure year",
+        "base_rate": 100.0,
+        "numeric_terms": [],
+        "categorical_terms": [term],
+        "transformations": transformations(bins, groups),
+    }
+    path = tmp_path / "tariff.json"
+    path.write_text(json.dumps(document))
+    scorer = load_tariff_json(path)
+    quotes = pd.DataFrame(
+        {"age": [30.0, np.nextafter(30.0, np.inf), np.nan], "years": [0.5, 0.125, 0.0]},
+        index=["edge", "above", "missing"],
+    )
+    scores = scorer.score(quotes, exposure_col="years")
+    np.testing.assert_allclose(scores.predicted_rate, [100, 200, 200], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(scores.predicted_period_cost, [50, 25, 0], rtol=1e-12, atol=0)
+    pd.testing.assert_index_equal(scores.index, quotes.index)
+    assert scorer.score(quotes.iloc[:0], exposure_col="years").empty
+    with pytest.raises(ValueError, match=r"missing required columns: \['age'\]"):
+        scorer.score(quotes.drop(columns="age"), exposure_col="years")
+    for exposure in (-1.0, np.inf, "0.5", True):
+        with pytest.raises(ValueError, match=r"row 0 \(index 'edge'\): exposure column 'years'"):
+            scorer.score(quotes.assign(years=exposure), exposure_col="years")
+    with pytest.raises(ValueError, match=r"index 'edge'.*'age' must be a finite number"):
+        scorer.score(quotes.assign(age="30"), exposure_col="years")
+
+    for updates, message in (
+        ({"format": "azoic.tariff.2"}, "azoic.tariff.1"),
+        ({"base_rate": "100"}, "base_rate"),
+        ({"features": [predictor, predictor]}, "predictor names must be unique"),
+        ({"categorical_terms": [term, term]}, "terms must use unique predictor names"),
+        (
+            {"categorical_terms": [{**term, "levels": term["levels"] * 2}]},
+            "duplicate typed levels",
+        ),
+        (
+            {"transformations": transformations({**bins, "edges": [30.0, 29.0]}, groups)},
+            "strictly increasing bin edges",
+        ),
+        (
+            {"transformations": transformations({**bins, "missing": usual}, groups)},
+            "invalid bin labels or missing destination",
+        ),
+        (
+            {"transformations": transformations(bins, {**groups, "groups": [entry, entry]})},
+            "duplicate typed group keys",
+        ),
+        (
+            {"transformations": transformations(bins, {**groups, "unseen": high})},
+            "routes to a level without a factor",
+        ),
+    ):
+        path.write_text(json.dumps(document | updates))
+        with pytest.raises(ValueError, match=message):
+            load_tariff_json(path)
 
 
 def _fit_glm(n: int = 2000, seed: int = 42, **glm_kwargs) -> tuple[RiskGLM, pd.DataFrame]:

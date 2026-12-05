@@ -49,11 +49,14 @@ if TYPE_CHECKING:
     from .reporting import model_card as model_card
     from .reporting import tariff_review as tariff_review
     from .tariff import RevisedTariff as RevisedTariff
+    from .tariff import TariffScorer as TariffScorer
     from .tariff import apply_tariff as apply_tariff
     from .tariff import distill_gbm as distill_gbm
     from .tariff import export_production as export_production
     from .tariff import export_tariff as export_tariff
+    from .tariff import export_tariff_json as export_tariff_json
     from .tariff import extract_tariff as extract_tariff
+    from .tariff import load_tariff_json as load_tariff_json
     from .tariff import recalibrate_for_total as recalibrate_for_total
     from .tariff import revise_tariff as revise_tariff
     from .tune import TuneResult as TuneResult
@@ -137,6 +140,9 @@ _EXPORTS = {
         "tariff": (
             "distill_gbm",
             "export_tariff",
+            "export_tariff_json",
+            "load_tariff_json",
+            "TariffScorer",
             "export_production",
             "extract_tariff",
             "apply_tariff",

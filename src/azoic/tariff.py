@@ -27,26 +27,29 @@ The workbook contract has three sheets:
 
 from __future__ import annotations
 
+import json
 from bisect import bisect_left, bisect_right
 from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
-from itertools import chain, groupby
-from math import fsum
+from hashlib import sha256
+from itertools import chain, groupby, pairwise
+from math import exp, fsum, isfinite, log
 from numbers import Integral, Real
 from pathlib import Path
 from stat import S_IMODE
-from tempfile import NamedTemporaryFile
-from typing import Any
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+from typing import Annotated, Any, Literal
 
 import numpy as np
 import pandas as pd
+from pydantic import BaseModel, ConfigDict, Field
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.utils.validation import check_array, check_consistent_length
 
 import azoic
-from azoic.data import EXPOSURE_FLOOR
+from azoic.data import EXPOSURE_FLOOR, DatasetSpec
 from azoic.metrics import mean_tweedie_deviance
 from azoic.models import RiskGBM, RiskGLM
 from azoic.preprocessing import AutoBinner, AutoGrouper, _category_codes, _category_key
@@ -57,6 +60,9 @@ __all__ = [
     "revise_tariff",
     "distill_gbm",
     "export_tariff",
+    "export_tariff_json",
+    "load_tariff_json",
+    "TariffScorer",
     "extract_tariff",
     "apply_tariff",
     "recalibrate_for_total",
@@ -64,6 +70,146 @@ __all__ = [
 
 _WORKBOOK_SCORING_RULE_VERSION = 3
 _CONTINUOUS_APPLICATION = "EXP(log_coefficient * value)"
+_AGREEMENT_RTOL = 1e-12
+
+
+class _StrictJSON(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+
+class _BooleanLabel(_StrictJSON):
+    type: Literal["bool"]
+    value: bool
+
+
+class _IntegerLabel(_StrictJSON):
+    type: Literal["int"]
+    value: Annotated[str, Field(pattern=r"^(0|-?[1-9][0-9]*)$")]
+
+
+class _FloatLabel(_StrictJSON):
+    type: Literal["float"]
+    value: float
+
+
+class _TextLabel(_StrictJSON):
+    type: Literal["str"]
+    value: str
+
+
+class _NonfiniteInput(_StrictJSON):
+    type: Literal["nonfinite"]
+    value: Literal["inf", "-inf"]
+
+
+_Label = Annotated[
+    _BooleanLabel | _IntegerLabel | _FloatLabel | _TextLabel, Field(discriminator="type")
+]
+_QuoteValue = (
+    Annotated[
+        _BooleanLabel | _IntegerLabel | _FloatLabel | _TextLabel | _NonfiniteInput,
+        Field(discriminator="type"),
+    ]
+    | None
+)
+_TariffID = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+_Nonnegative = Annotated[float, Field(ge=0)]
+
+
+class _BinMapping(_StrictJSON):
+    edges: list[float]
+    closure: Literal["left", "right"]
+    labels: Annotated[list[_Label], Field(min_length=1)]
+    missing: _Label
+
+
+class _GroupEntry(_StrictJSON):
+    level: _Label
+    group: _Label
+
+
+class _GroupMapping(_StrictJSON):
+    groups: list[_GroupEntry]
+    missing: _Label
+    unseen: _Label
+
+
+class _Bins(_StrictJSON):
+    step: str
+    type: Literal["bins"]
+    features: dict[str, _BinMapping]
+
+
+class _Groups(_StrictJSON):
+    step: str
+    type: Literal["groups"]
+    features: dict[str, _GroupMapping]
+
+
+class _Predictor(_StrictJSON):
+    name: str
+    input_kind: Literal["numeric", "typed_category"]
+    unit: Annotated[str, Field(pattern=r"\S")]
+
+
+class _NumericTerm(_StrictJSON):
+    feature: str
+    log_coefficient: float
+
+
+class _LevelFactor(_StrictJSON):
+    level: _Label
+    factor: Annotated[float, Field(gt=0)]
+
+
+class _CategoricalTerm(_StrictJSON):
+    feature: str
+    levels: Annotated[list[_LevelFactor], Field(min_length=1)]
+
+
+class _LossBasis(_StrictJSON):
+    currency: str | None
+    observation_period: str | None
+    claim_valuation_basis: str | None
+    adjustments: list[str]
+
+
+class _TariffJSON(_StrictJSON):
+    format: Literal["azoic.tariff.1"]
+    tariff_id: _TariffID
+    model: str | None
+    features: Annotated[list[_Predictor], Field(min_length=1)]
+    loss_basis: _LossBasis
+    prediction_unit: Literal["claim currency per exposure year"]
+    base_rate: _Nonnegative
+    numeric_terms: list[_NumericTerm]
+    categorical_terms: list[_CategoricalTerm]
+    transformations: list[Annotated[_Bins | _Groups, Field(discriminator="type")]]
+
+
+class _AgreementCase(_StrictJSON):
+    case: str
+    input: dict[str, _QuoteValue]
+    exposure_years: _Nonnegative
+
+
+class _AcceptedQuote(_AgreementCase):
+    outcome: Literal["rate"]
+    expected_rate: _Nonnegative
+    expected_period_cost: _Nonnegative
+
+
+class _RejectedQuote(_AgreementCase):
+    outcome: Literal["reject"]
+
+
+class _AgreementJSON(_StrictJSON):
+    format: Literal["azoic.tariff.1"]
+    tariff_id: _TariffID
+    cases: Annotated[
+        list[Annotated[_AcceptedQuote | _RejectedQuote, Field(discriminator="outcome")]],
+        Field(min_length=1),
+    ]
 
 
 def distill_gbm(
@@ -541,7 +687,7 @@ def _workbook_parts(estimator):
             raise ValueError(
                 f"export_tariff: unsupported preprocessing step {name!r} "
                 f"({type(step).__name__}); only AutoBinner, AutoGrouper, workflow "
-                "column removal, None and 'passthrough' can be represented in the workbook"
+                "column removal, None and 'passthrough' can be represented in a tariff"
             )
     return estimator.steps[-1][1], pd.DataFrame(rows), transforms
 
@@ -827,21 +973,11 @@ def export_tariff(
             "pass recalibrate=False for the structural (model-predictive) tariff."
         )
 
-    source = revised.source if revised is not None else glm
-    glm, upstream_mappings, transforms = _workbook_parts(source)
-    transformed_X = _tariff_features(source, X) if X is not None else None
-    if not isinstance(glm, RiskGLM):
-        raise ValueError("export_tariff requires a RiskGLM or a pipeline ending in RiskGLM")
-    if revised is not None and reference is not None:
-        raise ValueError("revised tariff reference is frozen; omit reference")
-    tariff = (
-        deepcopy(revised.tariff)
-        if revised is not None
-        else extract_tariff(glm, reference=reference)
-    )
+    source, glm, tariff, upstream_mappings, transforms = _tariff_export_parts(glm, reference)
 
     recalibrated = False
     if recalibrate and X is not None and y is not None and exposure_col is not None:
+        transformed_X = _tariff_features(source, X)
         exposure, y_arr = _calibration_arrays(X, y, exposure_col)
         pred_total = float((np.asarray(glm.predict(transformed_X), dtype=float) * exposure).sum())
         obs_total = float(y_arr.sum())
@@ -854,6 +990,22 @@ def export_tariff(
         source, glm, tariff, upstream_mappings, transforms, revised, recalibrated
     )
     return _write_tariff_workbook(Path(path), sheets)
+
+
+def _tariff_export_parts(estimator, reference=None):
+    revised = estimator if isinstance(estimator, RevisedTariff) else None
+    source = revised.source if revised is not None else estimator
+    glm, upstream_mappings, transforms = _workbook_parts(source)
+    if not isinstance(glm, RiskGLM):
+        raise ValueError("tariff export requires a RiskGLM or a pipeline ending in RiskGLM")
+    if revised is not None and reference is not None:
+        raise ValueError("revised tariff reference is frozen; omit reference")
+    tariff = (
+        deepcopy(revised.tariff)
+        if revised is not None
+        else extract_tariff(glm, reference=reference)
+    )
+    return source, glm, tariff, upstream_mappings, transforms
 
 
 def _tariff_sheets(source, glm, tariff, upstream_mappings, transforms, revised, recalibrated):
@@ -1082,7 +1234,7 @@ def _score_workbook(values, tariff, mappings):
             values[feature] = mapping["labels"][locate(mapping["edges"], value)]
         else:
             values[feature] = mapping["groups"].get(_category_key(value), mapping["unseen"])
-    return apply_tariff(tariff, pd.DataFrame([values]))
+    return apply_tariff(tariff, pd.DataFrame([values], dtype=object))
 
 
 def _restore_raw_categories(frame, dtypes) -> None:
@@ -1094,34 +1246,59 @@ def _restore_raw_categories(frame, dtypes) -> None:
         frame[feature] = pd.Categorical.from_codes(codes, dtype=dtype)
 
 
-def _production_agreement(
-    probes, estimator, glm, tariff, workbook, raw_categories, *, supplied_count
-):
-    dtypes = {
+def _raw_category_dtypes(raw_categories):
+    return {
         feature: pd.CategoricalDtype(
             pd.Index(schema["categories"], dtype=object), schema["ordered"]
         )
         for feature, schema in raw_categories.items()
     }
+
+
+def _probe_frame(values, numeric_inputs, fit_names=None):
+    # Fitted preprocessing may require columns that are dropped before scoring.
+    row = values if fit_names is None else {name: values.get(name, 1.0) for name in fit_names}
+    frame = pd.DataFrame([row], dtype=object)
+    for feature in numeric_inputs:
+        value = values[feature]
+        frame[feature] = np.nan if pd.isna(value) else float(value)
+    return frame
+
+
+def _production_agreement(
+    probes,
+    estimator,
+    glm,
+    tariff,
+    raw_categories,
+    numeric_inputs,
+    *,
+    supplied_count,
+    workbook=None,
+    fit_names=None,
+):
+    dtypes = _raw_category_dtypes(raw_categories)
     revised = isinstance(estimator, RevisedTariff)
     source = estimator.source if revised else estimator
     agreement = []
     for index, (label, values) in enumerate(probes):
-        frame = pd.DataFrame([values])
         workbook_error = None
+        workbook_rate = None
+        if workbook is not None:
+            try:
+                workbook_rate = _score_workbook(values, *workbook)
+            except (ValueError, TypeError, OverflowError) as error:
+                workbook_error = error
         try:
-            workbook_rate = _score_workbook(values, *workbook)
-        except (ValueError, TypeError) as error:
-            workbook_error = error
-        try:
+            frame = _probe_frame(values, numeric_inputs, fit_names)
             _restore_raw_categories(frame, dtypes)
             transformed = _tariff_features(source, frame)
             predicted = apply_tariff(tariff, transformed) if revised else glm.predict(transformed)
             expected = np.asarray(predicted, dtype=float)
             if expected.shape != (1,) or not np.isfinite(expected).all() or (expected < 0).any():
                 raise ValueError("invalid predicted rate")
-        except (ValueError, TypeError) as error:
-            if workbook_error is None:
+        except (ValueError, TypeError, OverflowError) as error:
+            if workbook_rate is not None:
                 raise ValueError(f"production workbook accepted rejected case {label!r}") from error
             if index < supplied_count:
                 raise ValueError(f"supplied synthetic case cannot be scored: {label}") from error
@@ -1130,14 +1307,16 @@ def _production_agreement(
             )
         else:
             if not revised and not np.allclose(
-                apply_tariff(tariff, transformed), expected, rtol=1e-12, atol=0
+                apply_tariff(tariff, transformed), expected, rtol=_AGREEMENT_RTOL, atol=0
             ):
                 raise ValueError("tariff arithmetic disagrees with fitted synthetic rates")
             if workbook_error is not None:
                 raise ValueError(
                     f"production workbook cannot score case {label!r}: {workbook_error}"
                 ) from workbook_error
-            if not np.allclose(workbook_rate, expected, rtol=1e-12, atol=0):
+            if workbook_rate is not None and not np.allclose(
+                workbook_rate, expected, rtol=_AGREEMENT_RTOL, atol=0
+            ):
                 raise ValueError(
                     f"production workbook rate disagrees for case {label!r}: "
                     f"{workbook_rate[0]!r}, expected {expected[0]!r}"
@@ -1153,52 +1332,24 @@ def _production_agreement(
     return agreement
 
 
-def export_production(
-    run: azoic.Run,
-    estimators: Mapping[str, Any],
-    *,
-    cases: pd.DataFrame,
-    feature_units: Mapping[str, str],
-    out: str | Path,
-) -> Path:
-    """Deliver a production GLM to a new directory, without fitting or calibration.
-
-    ``cases`` must be caller-authored synthetic predictors (never portfolio rows).
-    They seed automatically added boundaries/neighbors, missing/unseen levels,
-    categorical levels and nonfinite numeric rejection cases. JSON cases retain
-    unrounded expected rates or explicit rejection. Declare a unit for every
-    predictor, including 'category' or 'dimensionless' where appropriate.
-    Returns specification.json. This is an engine agreement contract, not a
-    deployment system or evidence that a receiving engine has been validated.
-    """
-    import hashlib
-    import json
-    import tempfile
-
-    from azoic.workflow import _validate_candidates, save_run
-
-    destination = Path(out)
-    if destination.exists():
-        raise FileExistsError(f"production output already exists: {destination}")
-    _validate_candidates(run, estimators)
-    if not run.production or run.final_evaluation or len(estimators) != 1:
-        raise ValueError("handoff requires one explicit production-refit candidate")
-    model, estimator = next(iter(estimators.items()))
-    if run._fitted_fingerprints[model] != run.production["fitted_fingerprint"]:
-        raise ValueError("production fitted state changed after refit")
-    if set(feature_units) != set(run.feature_names) or any(
+def _validate_export_cases(cases, feature_units, features):
+    if set(feature_units) != set(features) or any(
         not isinstance(unit, str) or not unit.strip() for unit in feature_units.values()
     ):
         raise ValueError("declare a nonempty unit for every selected feature")
-    if cases.empty or not cases.columns.is_unique or set(cases.columns) != set(run.feature_names):
+    if cases.empty or not cases.columns.is_unique or set(cases.columns) != set(features):
         raise ValueError("supply nonempty synthetic cases with exactly the selected predictors")
-    revised = estimator if isinstance(estimator, RevisedTariff) else None
-    source = revised.source if revised is not None else estimator
-    glm, upstream_mappings, transforms = _workbook_parts(source)
-    if not isinstance(glm, RiskGLM):
-        raise ValueError("production workbook handoff requires a log-link GLM tariff")
-    tariff = revised.tariff if revised is not None else extract_tariff(glm)
-    transformed_features = {feature for step in transforms for feature in step["features"]}
+
+
+def _raw_mappings(transforms):
+    mappings = {}
+    for step in transforms:
+        for feature, mapping in step["features"].items():
+            mappings.setdefault(feature, mapping)
+    return mappings
+
+
+def _quote_probes(cases, features, tariff, raw_mappings):
     raw_categories: dict[str, dict[str, Any]] = {
         feature: {
             "categories": list(levels),
@@ -1206,45 +1357,534 @@ def export_production(
             and cases[feature].cat.ordered,
         }
         for feature, levels in tariff["categorical"].items()
-        if feature in cases and feature not in transformed_features
+        if feature not in raw_mappings
     }
-    probes = [
-        (f"synthetic-{i}", row) for i, row in enumerate(cases[run.feature_names].to_dict("records"))
-    ]
+    probes = [(f"synthetic-{i}", row) for i, row in enumerate(cases[features].to_dict("records"))]
     baseline = probes[0][1]
-    for transform in transforms:
-        for feature, mapping in transform["features"].items():
-            if transform["type"] == "bins":
-                for edge in mapping["edges"]:
-                    for label, value in (
-                        ("below", np.nextafter(edge, -np.inf)),
-                        ("at", edge),
-                        ("above", np.nextafter(edge, np.inf)),
-                    ):
-                        probes.append((f"{feature}-{edge}-{label}", {**baseline, feature: value}))
-            else:
-                for i, group in enumerate(mapping["groups"]):
-                    probes.append((f"{feature}-level-{i}", {**baseline, feature: group["level"]}))
-    for feature in run.feature_names:
+    numeric_inputs = set()
+    for feature in features:
+        mapping = raw_mappings.get(feature, {})
+        if "edges" in mapping:
+            for edge in mapping["edges"]:
+                with np.errstate(over="ignore"):
+                    neighbors = np.nextafter(edge, [-np.inf, np.inf])
+                for label, value in zip(
+                    ("below", "at", "above"), (neighbors[0], edge, neighbors[1]), strict=True
+                ):
+                    probes.append((f"{feature}-{edge}-{label}", {**baseline, feature: value}))
+        groups = mapping.get("groups", [])
+        for i, group in enumerate(groups):
+            probes.append((f"{feature}-level-{i}", {**baseline, feature: group["level"]}))
         probes.append((f"{feature}-missing", {**baseline, feature: None}))
-        if feature in tariff["numeric"] or any(
-            transform["type"] == "bins" and feature in transform["features"]
-            for transform in transforms
-        ):
+        if "edges" in mapping or (feature not in raw_mappings and feature in tariff["numeric"]):
+            numeric_inputs.add(feature)
             probes.append((f"{feature}-nonfinite", {**baseline, feature: float("inf")}))
         else:
             unknown = "__azoic_unseen__"
             known = set(cases[feature].dropna())
-            for transform in transforms:
-                mapping = transform["features"].get(feature, {})
-                known.update(entry["level"] for entry in mapping.get("groups", []))
+            known.update(entry["level"] for entry in groups)
             known.update(tariff["categorical"].get(feature, {}))
             while unknown in known:
                 unknown += "_"
             probes.append((f"{feature}-unseen", {**baseline, feature: unknown}))
-            for i, level in enumerate(tariff["categorical"].get(feature, {})):
-                if not any(feature in transform["features"] for transform in transforms):
+            if feature in raw_categories:
+                for i, level in enumerate(raw_categories[feature]["categories"]):
                     probes.append((f"{feature}-level-{i}", {**baseline, feature: level}))
+    return probes, raw_categories, numeric_inputs
+
+
+def _label_json(value):
+    kind, scalar = _category_key(value)
+    if kind is int:
+        return {"type": "int", "value": str(scalar)}
+    if kind in (bool, float, str):
+        return {"type": kind.__name__, "value": scalar}
+    raise ValueError(f"typed tariff requires boolean, integer, float or text labels, got {kind}")
+
+
+def _quote_value_json(value):
+    if not pd.api.types.is_scalar(value):
+        raise ValueError("typed tariff quote inputs must be scalar")
+    if pd.isna(value):
+        return None
+    kind, scalar = _category_key(value)
+    if kind is float and np.isinf(scalar):
+        return {"type": "nonfinite", "value": str(scalar)}
+    return _label_json(value)
+
+
+def _transform_json(transform):
+    features = {}
+    for feature, mapping in transform["features"].items():
+        if transform["type"] == "bins":
+            labels = [_label_json(label) for label in mapping["labels"]]
+            features[feature] = {
+                "edges": mapping["edges"],
+                "closure": mapping["closure"],
+                "labels": labels,
+                "missing": labels[mapping["missing_bin"]],
+            }
+        else:
+            features[feature] = {
+                "groups": [
+                    {"level": _label_json(entry["level"]), "group": _label_json(entry["group"])}
+                    for entry in mapping["groups"]
+                ],
+                "missing": _label_json(mapping["missing"]),
+                "unseen": _label_json(mapping["unseen"]),
+            }
+    return {**transform, "features": features}
+
+
+def _label_value(label: _Label) -> bool | int | float | str:
+    return int(label.value) if isinstance(label, _IntegerLabel) else label.value
+
+
+@dataclass(frozen=True)
+class _BinRule:
+    feature: str
+    edges: list[float]
+    closure: Literal["left", "right"]
+    labels: list[Hashable]
+    missing: Hashable
+    destination_numbers: dict[tuple[type, Hashable], float] | None
+
+
+@dataclass(frozen=True)
+class _GroupRule:
+    feature: str
+    groups: dict[tuple[type, Hashable], Hashable]
+    missing: Hashable
+    unseen: Hashable
+
+
+def _quote_number(value, name: str, *, allow_bool: bool = True) -> float:
+    if type(value) in (int, float) or (allow_bool and type(value) is bool):
+        try:
+            number = float(value)
+        except OverflowError:
+            pass
+        else:
+            if isfinite(number):
+                return number
+    raise ValueError(f"{name} must be a finite number; got {value!r}")
+
+
+def _bin_destination_number(value, context: str) -> float:
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError as error:
+            raise ValueError(
+                f"{context} destination must be a finite number; got {value!r}"
+            ) from error
+    return _quote_number(value, f"{context} destination")
+
+
+class TariffScorer:
+    """A portable tariff loaded by :func:`load_tariff_json` for repeated scoring."""
+
+    def __init__(self, tariff: _TariffJSON) -> None:
+        self._document = tariff
+        self._base_rate = tariff.base_rate
+        self._log_base = log(tariff.base_rate) if tariff.base_rate else 0.0
+        kinds = {feature.name: feature.input_kind for feature in tariff.features}
+        self._features = tuple(kinds)
+        if len(kinds) != len(tariff.features):
+            raise ValueError("predictor names must be unique")
+
+        self._rules: list[_BinRule | _GroupRule] = []
+        destinations: dict[str, set[tuple[type, Hashable]]] = {}
+        for step in tariff.transformations:
+            for name, mapping in step.features.items():
+                context = f"transformation {step.step!r} for {name!r}"
+                if name not in kinds:
+                    raise ValueError(f"{context} refers to an undeclared predictor")
+                if isinstance(mapping, _BinMapping):
+                    previous = destinations.get(name)
+                    numbers = (
+                        {key: _bin_destination_number(key[1], context) for key in previous}
+                        if previous is not None
+                        else None
+                    )
+                    if any(left >= right for left, right in pairwise(mapping.edges)):
+                        raise ValueError(f"{context} requires strictly increasing bin edges")
+                    labels: list[Hashable] = [_label_value(label) for label in mapping.labels]
+                    missing = _label_value(mapping.missing)
+                    keys = {_category_key(label) for label in labels}
+                    regular = len(mapping.edges) + 1
+                    if (
+                        len(keys) != len(labels)
+                        or len(labels) not in (regular, regular + 1)
+                        or _category_key(missing) not in keys
+                        or (
+                            len(labels) > regular
+                            and _category_key(missing) != _category_key(labels[-1])
+                        )
+                    ):
+                        raise ValueError(f"{context} has invalid bin labels or missing destination")
+                    self._rules.append(
+                        _BinRule(name, mapping.edges, mapping.closure, labels, missing, numbers)
+                    )
+                else:
+                    groups: dict[tuple[type, Hashable], Hashable] = {
+                        _category_key(_label_value(row.level)): _label_value(row.group)
+                        for row in mapping.groups
+                    }
+                    if len(groups) != len(mapping.groups):
+                        raise ValueError(f"{context} has duplicate typed group keys")
+                    missing, unseen = _label_value(mapping.missing), _label_value(mapping.unseen)
+                    keys = {_category_key(label) for label in (*groups.values(), missing, unseen)}
+                    self._rules.append(_GroupRule(name, groups, missing, unseen))
+                expected_kind = "numeric" if isinstance(mapping, _BinMapping) else "typed_category"
+                if name not in destinations and kinds[name] != expected_kind:
+                    raise ValueError(f"{context} requires predictor input_kind {expected_kind!r}")
+                destinations[name] = keys
+
+        self._numeric = {term.feature: term.log_coefficient for term in tariff.numeric_terms}
+        self._categorical = {
+            term.feature: {
+                _category_key(_label_value(row.level)): log(row.factor) for row in term.levels
+            }
+            for term in tariff.categorical_terms
+        }
+        terms = self._numeric.keys() | self._categorical.keys()
+        if len(terms) != len(tariff.numeric_terms) + len(tariff.categorical_terms):
+            raise ValueError("scoring terms must use unique predictor names")
+        if terms | destinations.keys() != kinds.keys():
+            raise ValueError("scoring terms and transformations must match the declared predictors")
+        for name in self._numeric:
+            if name in destinations or kinds[name] != "numeric":
+                raise ValueError(
+                    f"numeric term {name!r} requires an untransformed numeric predictor"
+                )
+        for term in tariff.categorical_terms:
+            name, factors = term.feature, self._categorical[term.feature]
+            if len(factors) != len(term.levels):
+                raise ValueError(f"categorical term {name!r} has duplicate typed levels")
+            if name in destinations:
+                if destinations[name] - factors.keys():
+                    raise ValueError(
+                        f"transformation for {name!r} routes to a level without a factor"
+                    )
+            elif kinds[name] != "typed_category":
+                raise ValueError(f"categorical term {name!r} requires a typed category predictor")
+
+    def _score_row(self, values: dict[str, Any], exposure: float) -> tuple[float, float]:
+        for name, value in values.items():
+            kind, value = _category_key(value)
+            if kind not in (int, float, str, bool):
+                if not pd.api.types.is_scalar(value) or not pd.isna(value):
+                    raise ValueError(
+                        f"predictor {name!r} requires a number, boolean, text or missing value"
+                    )
+                value = None
+            elif kind is float and value != value:
+                value = None
+            values[name] = value
+        for rule in self._rules:
+            name = rule.feature
+            value = values[name]
+            if value is None:
+                values[name] = rule.missing
+            elif isinstance(rule, _BinRule):
+                number = (
+                    _quote_number(value, f"bin input {name!r}")
+                    if rule.destination_numbers is None
+                    else rule.destination_numbers[_category_key(value)]
+                )
+                locate = bisect_left if rule.closure == "right" else bisect_right
+                values[name] = rule.labels[locate(rule.edges, number)]
+            else:
+                values[name] = rule.groups.get(_category_key(value), rule.unseen)
+
+        linear = self._log_base
+        for name, coefficient in self._numeric.items():
+            linear += coefficient * _quote_number(values[name], f"numeric predictor {name!r}")
+        for name, factors in self._categorical.items():
+            value = values[name]
+            key = _category_key(value)
+            if key not in factors:
+                raise ValueError(
+                    f"categorical predictor {name!r} has no factor for "
+                    f"{value!r} ({key[0].__name__})"
+                )
+            linear += factors[key]
+        try:
+            rate = exp(linear) if self._base_rate else 0.0
+        except OverflowError as error:
+            raise ValueError("annual rate exceeds the finite floating-point range") from error
+        if self._base_rate and (not isfinite(rate) or rate <= 0):
+            raise ValueError("annual rate must be positive and finite for a positive base")
+        cost = rate * exposure
+        if not isfinite(cost):
+            raise ValueError("period cost must be finite")
+        return rate, cost
+
+    def score(self, quotes: pd.DataFrame, *, exposure_col: str) -> pd.DataFrame:
+        """Return unrounded `predicted_rate` and `predicted_period_cost` on the quote index.
+
+        Supply the raw predictors and a separate column of finite, nonnegative
+        exposure years. Extra columns are ignored. Preserve mixed scalar types
+        with object columns. A bad quote raises with its row position and index.
+        """
+        if not isinstance(quotes, pd.DataFrame):
+            raise TypeError("tariff scoring requires a pandas DataFrame")
+        if not quotes.columns.is_unique:
+            raise ValueError("quote column names must be unique")
+        if exposure_col in self._features:
+            raise ValueError("exposure_col must be separate from the tariff predictors")
+        columns = [*self._features, exposure_col]
+        missing = [name for name in columns if name not in quotes.columns]
+        if missing:
+            raise ValueError(f"quotes are missing required columns: {missing}")
+        scores = np.empty((len(quotes), 2), dtype=float)
+        for position, row in enumerate(quotes[columns].itertuples(index=False, name=None)):
+            try:
+                exposure = _quote_number(
+                    _category_key(row[-1])[1], f"exposure column {exposure_col!r}", allow_bool=False
+                )
+                if exposure < 0:
+                    raise ValueError(f"exposure column {exposure_col!r} must be nonnegative")
+                values = dict(zip(self._features, row[:-1], strict=True))
+                scores[position] = self._score_row(values, exposure)
+            except ValueError as error:
+                raise ValueError(
+                    f"quote row {position} (index {quotes.index[position]!r}): {error}"
+                ) from error
+        return pd.DataFrame(
+            scores,
+            index=quotes.index,
+            columns=pd.Index(["predicted_rate", "predicted_period_cost"]),
+        )
+
+
+def load_tariff_json(path: str | Path) -> TariffScorer:
+    """Load and validate a standalone `azoic.tariff.1` file for batch scoring."""
+    file = Path(path)
+    try:
+        return TariffScorer(_TariffJSON.model_validate_json(file.read_bytes()))
+    except ValueError as error:
+        raise ValueError(f"invalid typed tariff {file}: {error}") from error
+
+
+def _verify_tariff_agreement(scorer: TariffScorer, agreement: _AgreementJSON) -> None:
+    if scorer._document.tariff_id != agreement.tariff_id:
+        raise ValueError("staged tariff and agreement have different tariff IDs")
+    for case in agreement.cases:
+        if case.input.keys() != set(scorer._features):
+            raise ValueError(f"staged agreement case {case.case!r} must supply every predictor")
+        values = {
+            name: (
+                None
+                if value is None
+                else float(value.value)
+                if isinstance(value, _NonfiniteInput)
+                else _label_value(value)
+            )
+            for name, value in case.input.items()
+        }
+        label = f"staged tariff agreement case {case.case!r}"
+        try:
+            rate, cost = scorer._score_row(values, case.exposure_years)
+        except ValueError as error:
+            if isinstance(case, _AcceptedQuote):
+                raise ValueError(f"{label} was rejected: {error}") from error
+            continue
+        if isinstance(case, _RejectedQuote):
+            raise ValueError(f"{label} was accepted but should be rejected")
+        for name, actual, expected in (
+            ("annual rate", rate, case.expected_rate),
+            ("period cost", cost, case.expected_period_cost),
+        ):
+            if abs(actual - expected) > _AGREEMENT_RTOL * abs(expected):
+                raise ValueError(f"{label} {name} disagrees: got {actual!r}, expected {expected!r}")
+
+
+def export_tariff_json(
+    estimator: RiskGLM | Pipeline | RevisedTariff,
+    out: str | Path,
+    *,
+    cases: pd.DataFrame,
+    feature_units: Mapping[str, str],
+    spec: DatasetSpec | None = None,
+    model: str | None = None,
+) -> Path:
+    """Write a standalone ``azoic.tariff.1`` bundle and return its tariff.json path.
+
+    Export a fitted log-link GLM, its native preprocessing pipeline, or a
+    revised tariff. The base is structural for an unamended fit and includes
+    the recorded calibration for a revision. Export never fits or calibrates.
+
+    Give every predictor a unit and supply scoreable synthetic predictor rows
+    to seed the boundary and routing probes. Keep mixed categorical scalars
+    in object-typed columns to preserve their types. ``spec`` supplies only
+    descriptive loss-basis fields. ``model`` is an optional delivery label.
+    ``out`` must be a new directory with an existing parent.
+    """
+    destination = Path(out)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"tariff output already exists: {destination}")
+    source, glm, tariff, _, transforms = _tariff_export_parts(estimator)
+    raw_mappings = _raw_mappings(transforms)
+    required = tariff["numeric"].keys() | tariff["categorical"].keys() | raw_mappings.keys()
+    fit_names = getattr(source, "feature_names_in_", getattr(glm, "feature_names_in_", None))
+    names = tariff["mapping"]["feature"] if fit_names is None else fit_names
+    features = [str(name) for name in names if name in required]
+    _validate_export_cases(cases, feature_units, features)
+    probes, raw_categories, numeric_inputs = _quote_probes(cases, features, tariff, raw_mappings)
+    for feature in numeric_inputs:
+        if any(
+            _category_key(value)[0] not in (int, float, bool) for value in cases[feature].dropna()
+        ):
+            raise ValueError(
+                f"synthetic numeric feature {feature!r} must contain numbers or booleans"
+            )
+
+    document = {
+        "format": "azoic.tariff.1",
+        "model": model,
+        "features": [
+            {
+                "name": name,
+                "unit": feature_units[name],
+                "input_kind": "numeric" if name in numeric_inputs else "typed_category",
+            }
+            for name in features
+        ],
+        "loss_basis": {
+            "currency": spec.currency if spec else None,
+            "observation_period": spec.observation_period if spec else None,
+            "claim_valuation_basis": spec.claim_valuation_basis if spec else None,
+            "adjustments": spec.adjustments if spec else [],
+        },
+        "prediction_unit": "claim currency per exposure year",
+        "base_rate": tariff["base_rate"],
+        "numeric_terms": [
+            {"feature": feature, "log_coefficient": coefficient}
+            for feature, coefficient in tariff["numeric"].items()
+        ],
+        "categorical_terms": [
+            {
+                "feature": feature,
+                "levels": [
+                    {"level": _label_json(level), "factor": factor}
+                    for level, factor in levels.items()
+                ],
+            }
+            for feature, levels in tariff["categorical"].items()
+        ],
+        "transformations": [_transform_json(transform) for transform in transforms],
+    }
+    identity = sha256(
+        json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    tariff_json = _TariffJSON.model_validate({**document, "tariff_id": identity})
+    expected_cases = _production_agreement(
+        probes,
+        estimator,
+        glm,
+        tariff,
+        raw_categories,
+        numeric_inputs,
+        supplied_count=len(cases),
+        fit_names=fit_names,
+    )
+    exposure_years = 0.5
+    agreement = []
+    for row in expected_cases:
+        case = {
+            "case": row["case"],
+            "input": {name: _quote_value_json(value) for name, value in row["input"].items()},
+            "exposure_years": exposure_years,
+            "outcome": row["outcome"],
+        }
+        if row["outcome"] == "rate":
+            case["expected_rate"] = row["expected_rate"]
+            case["expected_period_cost"] = row["expected_rate"] * exposure_years
+        agreement.append(case)
+    agreement_json = _AgreementJSON.model_validate(
+        {"format": tariff_json.format, "tariff_id": tariff_json.tariff_id, "cases": agreement}
+    )
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **_TariffJSON.model_json_schema(),
+    }
+
+    with TemporaryDirectory(dir=destination.parent, prefix=".azoic-tariff-") as temporary:
+        staging = Path(temporary) / "bundle"
+        staging.mkdir()
+        files = {
+            "tariff.json": tariff_json.model_dump(mode="json"),
+            "tariff.schema.json": schema,
+            "agreement.json": agreement_json.model_dump(mode="json"),
+        }
+        for name, payload in files.items():
+            (staging / name).write_text(
+                json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+            )
+        tariff_path = staging / "tariff.json"
+        scorer = load_tariff_json(tariff_path)
+        reopened = _AgreementJSON.model_validate_json((staging / "agreement.json").read_bytes())
+        _verify_tariff_agreement(scorer, reopened)
+        if reopened != agreement_json:
+            raise ValueError("staged agreement.json differs from the exported document")
+        if scorer._document != tariff_json:
+            raise ValueError("staged tariff.json differs from the exported document")
+        if json.loads((staging / "tariff.schema.json").read_bytes()) != schema:
+            raise ValueError("staged tariff.schema.json differs from the generated schema")
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"tariff output already exists: {destination}")
+        staging.rename(destination)
+    return destination / "tariff.json"
+
+
+def export_production(
+    run: azoic.Run,
+    estimators: Mapping[str, Any],
+    *,
+    cases: pd.DataFrame,
+    feature_units: Mapping[str, str],
+    out: str | Path,
+    format: Literal["bundle", "json"] = "bundle",
+) -> Path:
+    """Deliver a frozen production GLM to a new directory.
+
+    With ``format="bundle"`` (the default), write the audit and workbook handoff
+    and return the path to ``specification.json``. With ``format="json"``, write
+    the standalone typed tariff and return the path to ``tariff.json``.
+    ``cases`` must contain synthetic predictors only. Declare a unit for every
+    predictor, including 'category' or 'dimensionless' where appropriate.
+    """
+    from azoic.workflow import _validate_candidates, save_run
+
+    if format not in ("bundle", "json"):
+        raise ValueError("production export format must be 'bundle' or 'json'")
+    destination = Path(out)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"production output already exists: {destination}")
+    _validate_candidates(run, estimators)
+    if not run.production or run.final_evaluation or len(estimators) != 1:
+        raise ValueError("handoff requires one explicit production-refit candidate")
+    model, estimator = next(iter(estimators.items()))
+    if run._fitted_fingerprints[model] != run.production["fitted_fingerprint"]:
+        raise ValueError("production fitted state changed after refit")
+    _validate_export_cases(cases, feature_units, run.feature_names)
+    if format == "json":
+        return export_tariff_json(
+            estimator,
+            destination,
+            cases=cases,
+            feature_units=feature_units,
+            spec=run.config.spec,
+            model=model,
+        )
+
+    revised = estimator if isinstance(estimator, RevisedTariff) else None
+    source, glm, tariff, upstream_mappings, transforms = _tariff_export_parts(estimator)
+    probes, raw_categories, numeric_inputs = _quote_probes(
+        cases, run.feature_names, tariff, _raw_mappings(transforms)
+    )
     specification = {
         "format": "azoic.production.1",
         "workbook_scoring_rule_version": _WORKBOOK_SCORING_RULE_VERSION,
@@ -1253,13 +1893,7 @@ def export_production(
         "features": [
             {
                 "name": feature,
-                "input_kind": "numeric"
-                if feature in tariff["numeric"]
-                or any(
-                    transform["type"] == "bins" and feature in transform["features"]
-                    for transform in transforms
-                )
-                else "typed_category",
+                "input_kind": "numeric" if feature in numeric_inputs else "typed_category",
                 "synthetic_dtype": str(cases[feature].dtype),
                 "unit": feature_units[feature],
                 **raw_categories.get(feature, {}),
@@ -1299,7 +1933,7 @@ def export_production(
         "runtime_versions": run.runtime_versions,
         "config": run.config.model_dump(),
         "resolved_params": run.models[model].resolved_params,
-        "comparison_tolerance": {"rtol": 1e-12, "atol": 0.0},
+        "comparison_tolerance": {"rtol": _AGREEMENT_RTOL, "atol": 0.0},
         "special_values": (
             "JSON {$float: inf|-inf|nan} means that IEEE floating value; null means missing"
         ),
@@ -1319,9 +1953,7 @@ def export_production(
             return [encode(item) for item in value]
         return value
 
-    with tempfile.TemporaryDirectory(
-        dir=destination.parent, prefix=".azoic-production-"
-    ) as temporary:
+    with TemporaryDirectory(dir=destination.parent, prefix=".azoic-production-") as temporary:
         staging = Path(temporary) / "bundle"
         staging.mkdir()
         sheets = _tariff_sheets(
@@ -1334,9 +1966,10 @@ def export_production(
             estimator,
             glm,
             tariff,
-            workbook,
             raw_categories,
+            numeric_inputs,
             supplied_count=len(cases),
+            workbook=workbook,
         )
         save_run(run, estimators, staging / "production.pkl")
         (staging / "agreement.json").write_text(
@@ -1344,7 +1977,7 @@ def export_production(
         )
         (staging / "score.py").write_text(_BATCH_SCORING_RECIPE, encoding="utf-8")
         specification["files_sha256"] = {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in staging.iterdir()
+            path.name: sha256(path.read_bytes()).hexdigest() for path in staging.iterdir()
         }
         (staging / "specification.json").write_text(
             json.dumps(encode(specification), indent=2, allow_nan=False), encoding="utf-8"
@@ -1382,7 +2015,12 @@ if len(sys.argv) == 1:
     def decode(value):
         return float(value["$float"]) if isinstance(value, dict) and "$float" in value else value
     for case in json.loads((root / "agreement.json").read_text()):
-        frame = pd.DataFrame([{key: decode(value) for key, value in case["input"].items()}])
+        values = {key: decode(value) for key, value in case["input"].items()}
+        frame = pd.DataFrame([values], dtype=object)
+        for feature in specification["features"]:
+            name = feature["name"]
+            if feature["input_kind"] == "numeric":
+                frame[name] = frame[name].astype(float)
         try:
             rate = predict(frame)
         except (ValueError, TypeError):
