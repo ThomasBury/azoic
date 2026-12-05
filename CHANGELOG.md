@@ -15,9 +15,8 @@
   of business with the verified tariff and agreement cases. Loading recomputes
   `plan_id` and `tariff_id`, replays the agreement and scores quote batches.
   Saving escapes NEXT LINE characters in YAML and never replaces an existing file.
-- `load_tariff_json` now recomputes `tariff_id` and rejects edited tariff files
-  and duplicate JSON keys, regardless of filename. Re-export a tariff instead
-  of editing its JSON.
+- `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
+  duplicate JSON keys, regardless of filename.
 - The freMTPL2 experiments and reports retain the configured per-claim cap's
   precision, including fractional euros.
 

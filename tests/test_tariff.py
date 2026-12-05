@@ -288,6 +288,25 @@ def test_typed_tariff_exports_integral_floats_and_frozen_revision(tmp_path, monk
         scorer.score(pd.DataFrame({"grade": [None], "years": [0.5]}), exposure_col="years")
 
 
+@pytest.mark.parametrize("base_rate", [0, 100])
+def test_typed_tariff_hashes_validated_revision_values(tmp_path, base_rate):
+    training = pd.DataFrame({"grade": pd.Categorical(["a", "b"] * 8)})
+    fitted = RiskGLM(link="log", family="poisson").fit(training, np.tile([10.0, 30.0], 8))
+    revised = revise_tariff(fitted, [], recalibrate=False)
+    revised.tariff["base_rate"] = base_rate
+    cases = training.iloc[:2]
+    units = {"grade": "category"}
+
+    path = export_tariff_json(revised, tmp_path / "integer", cases=cases, feature_units=units)
+    scorer = load_tariff_json(path)
+    scores = scorer.score(cases.assign(years=0.5), exposure_col="years")
+    np.testing.assert_allclose(scores.predicted_rate, revised.predict(cases), rtol=1e-12, atol=0)
+
+    revised.tariff["base_rate"] = float(base_rate)
+    normalized = export_tariff_json(revised, tmp_path / "float", cases=cases, feature_units=units)
+    assert path.read_text(encoding="utf-8") == normalized.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("drop_audit", [False, True])
 def test_typed_tariff_verifies_ordered_pipeline_with_numeric_text_destinations(
     tmp_path, drop_audit

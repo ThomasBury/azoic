@@ -2038,9 +2038,9 @@ def export_tariff_json(
         ],
         "transformations": [_transform_json(transform) for transform in transforms],
     }
-    tariff_json = _TariffJSON.model_validate(
-        {**document, "tariff_id": _document_id(document, "tariff_id")}
-    )
+    # Hash after validation normalizes the numeric fields written to the file.
+    tariff_json = _TariffJSON.model_validate({**document, "tariff_id": "0" * 64})
+    tariff_json.tariff_id = _document_id(tariff_json.model_dump(mode="json"), "tariff_id")
     expected_cases = _production_agreement(
         probes,
         estimator,

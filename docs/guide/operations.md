@@ -877,8 +877,10 @@ The verifier reads `tariff.json` and `agreement.json` and exits with an
 error on a mismatch. Agreement in a receiving engine requires running the
 cases there.
 
-The loader recomputes `tariff_id` from the content and rejects an edited
-`tariff.json`. Change prices through a revision and a new export instead.
+The loader recomputes `tariff_id` from the validated content and rejects a
+mismatch. Anyone who edits the file can also recompute its ID. To verify the
+file you received, compare its SHA-256 with the value supplied through a
+trusted channel. Change prices through a revision and a new export.
 
 ## Deliver a versioned tariff plan
 
@@ -921,14 +923,15 @@ scores = plan.score(quotes, exposure_col="exposure_years")
 ```
 
 Loading recomputes `plan_id` and `tariff_id` and replays the embedded agreement
-cases. An edited factor, business label or agreement case stops the load.
+cases. It rejects changes that leave either ID out of sync. Both IDs are SHA-256
+hashes of canonical JSON written by Python. The receiving team should record
+`plan_id` and the business version, then compare the exchanged file's SHA-256
+with the value received through a trusted channel.
+
 Scoring returns the same unrounded annual rates and period costs as
-`load_tariff_json`. Both identities are SHA-256 hashes of canonical JSON written
-by Python, so another runtime cannot reliably recompute them. The receiving team
-should record `plan_id`, the business version and the SHA-256 of the exchanged
-file's bytes. To check prices in another runtime, write the embedded `tariff`
-and `agreement` objects to `tariff.json` and `agreement.json` and run the
-reference verifier or the receiving engine on them.
+`load_tariff_json`. To check prices in another runtime, write the embedded
+`tariff` and `agreement` objects to `tariff.json` and `agreement.json` and run
+the reference verifier or the receiving engine on them.
 
 ## Operational checklist
 
