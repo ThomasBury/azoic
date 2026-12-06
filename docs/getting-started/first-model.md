@@ -143,7 +143,7 @@ Real work needs a separate final-test portfolio reserved before model selection.
 | Output | Question it answers | How to read it |
 | --- | --- | --- |
 | Validation Gini | Does the model rank risk? | Higher indicates better concentration on these rows; it does not establish calibration. |
-| Validation O/P | Is the overall rate level right? | Observed claims divided by predicted claims: 1 is balance; 1.24 means claims were about 24% above predictions. |
+| Validation O/P | Is the overall rate level right? | Observed claims divided by predicted claims: 1 is balance; 1.24 means claims were about 24% above predictions. It is not a loss ratio: O/P divides by the model's predicted claim cost, whereas a loss ratio divides by earned premium. |
 | Validation deviance | How well do the predicted rates fit? | Lower is better on the same observations, exposure weights and power (here 1.5). |
 | Calibration table/chart | Where does the rate level miss? | Inspect risk groups, their exposure and distance from observed rates, even when total O/P is near 1. |
 
@@ -160,8 +160,9 @@ categorical factors by level and multiply the combined factors by the base rate.
 `recalibrate=False` deliberately preserves the rates just reviewed. It does
 not select the GBM, refit the GLM or make its portfolio O/P equal to one.
 For explicit training-only recalibration, see [tariff operations](../guide/operations.md).
-No commercial loadings, taxes, inflation or claims-development adjustments are
-implied by these synthetic technical rates.
+No expense or profit loadings, commercial adjustments, taxes, inflation or
+claims-development adjustments are implied by these synthetic pure-premium rates.
+The [glossary](../reference/glossary.md#premium-ladder) defines each premium level.
 
 ## Continue with configuration
 

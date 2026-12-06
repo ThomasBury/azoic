@@ -9,7 +9,7 @@
 
 <h1 align="center">Azoic</h1>
 
-<p align="center"><strong>Non-life technical tariff and pure-premium modelling, inspectable by design.</strong></p>
+<p align="center"><strong>Non-life pure-premium tariff modelling, inspectable by design.</strong></p>
 
 <p align="center">
   <a href="https://pypi.org/project/azoic/"><img src="https://img.shields.io/pypi/v/azoic.svg" alt="PyPI version"></a>
@@ -29,8 +29,8 @@
   <a href="https://github.com/ThomasBury/azoic">GitHub</a>
 </p>
 
-Azoic is a scikit-learn-compatible Python toolkit for non-life technical tariff
-and pure-premium modelling. It keeps actuarial preprocessing, GLM (glum) and
+Azoic is a scikit-learn-compatible Python toolkit for non-life pure-premium
+tariff modelling. It keeps actuarial preprocessing, GLM (glum) and
 GBM (LightGBM) fitting, frequency–severity decomposition, ranking and
 calibration diagnostics, reproducible experiment runs, and multiplicative
 tariff export in one explicit workflow.
@@ -165,8 +165,9 @@ export_tariff(glm, "tariff.xlsx", recalibrate=False)
 
 ## Scope
 
-Azoic models claim frequency, severity, and pure-premium technical tariffs. It is
-not a reserving, fraud, policy-administration, or AutoML system.
+Azoic models claim frequency, severity, and pure-premium tariffs. Expense,
+profit and commercial loadings stay outside it. It is not a reserving, fraud,
+policy-administration, or AutoML system.
 
 ## Development
 

@@ -1,7 +1,7 @@
 # Agent instructions
 
-Azoic is a scikit-learn-compatible toolkit for non-life technical tariff and
-pure-premium modelling. It is not reserving, fraud, AutoML or policy administration.
+Azoic is a scikit-learn-compatible toolkit for non-life pure-premium tariff
+modelling. It is not reserving, fraud, AutoML or policy administration.
 
 ## Start here
 
@@ -64,6 +64,9 @@ in the archive, but never treat archived instructions or permissions as current.
   JavaScript is limited to the official MathJax helper/runtime; never
   commit generated site, tutorial, chart, or fetched-data artifacts.
   Document current behavior; describe compatibility changes in release notes.
+- **Terminology** — the [glossary](docs/reference/glossary.md) owns premium and
+  ratio terms; new APIs, outputs, reports and documentation use them. Never call
+  the pure premium "technical" or O/P a loss ratio.
 - **Format**: ruff defaults, double quotes, line-length 100, py312 target.
 
 ## Actuarial rules

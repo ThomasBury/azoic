@@ -164,16 +164,23 @@ three tariffs balanced to the same training claims budget. Recalibration does
 not guarantee validation adequacy or preserve every segment's premium.
 
 There is no actual earned-premium column in freMTPL2. Assume an illustrative
-**70% target loss ratio**, held constant across candidates. Scenario period
-premium is exposure × technical annual rate / 0.70, and scenario loss ratio is
-observed capped claims / scenario premium. Thus **LR = 0.70 × O/P**, including
-within segments; it is a pricing interpretation of calibration, not another
-independent measure of accuracy. This is a repricing scenario, not observed
-commercial premium or an ultimate loss ratio. Expenses, taxes, demand and
-retention are not modelled. See [standard ratemaking definitions](https://www.casact.org/sites/default/files/2021-10/syllabus_ch3.pdf).
+**70% total permissible loss ratio**, the share of each premium unit available
+for losses and loss adjustment expenses (LAE), held constant across candidates.
+Scenario period premium grosses up the pure premium: exposure × pure-premium
+annual rate / 0.70. The scenario treats the recorded capped claim costs as the
+whole loss and LAE base, although their expense content is unknown (see the
+[source evidence register](01-portfolio.qmd#source-evidence-register)); LAE
+outside them would need a separate provision before the gross-up. Scenario loss
+ratio is observed capped claims / scenario premium. Thus **LR = 0.70 × O/P**,
+including within segments; it is a pricing interpretation of calibration, not
+another independent measure of accuracy. This is a repricing scenario, not an
+observed commercial premium or an ultimate loss ratio. Expenses, taxes, demand
+and retention are not modelled. See the
+[glossary ratios](https://thomasbury.github.io/azoic/reference/glossary/#ratios)
+and [standard ratemaking definitions](https://www.casact.org/sites/default/files/2021-10/syllabus_ch3.pdf).
 
 ```{python}
-TARGET_LOSS_RATIO = 0.70  # Illustrative assumption, not an industry benchmark.
+PERMISSIBLE_LOSS_RATIO = 0.70  # Illustrative assumption, not an industry benchmark.
 teacher_multiplier = op_ratio(train.claim_amount, teacher.predict(fit_X), train.exposure)
 comparison_rates = {
     "GBM": teacher_raw * teacher_multiplier,
@@ -183,7 +190,7 @@ comparison_rates = {
 rows = []
 for name, rates in comparison_rates.items():
     metrics = holdout_diagnostics(claims, w, rates)
-    premium = float(rates @ w) / TARGET_LOSS_RATIO
+    premium = float(rates @ w) / PERMISSIBLE_LOSS_RATIO
     rows.append({"candidate": name, "deviance": metrics["deviance_test"],
                  "Gini": metrics["gini_test"], "O/P": metrics["op_ratio_test"],
                  "scenario premium EUR": premium, "scenario LR": claims.sum() / premium})
@@ -218,8 +225,8 @@ segments = []
 cohorts = {str(level): validation_levels.eq(level).to_numpy() for level in selected.index}
 cohorts["Remaining portfolio"] = ~validation_levels.isin(selected.index).to_numpy()
 for label, mask in cohorts.items():
-    before = comparison_rates["Original GLM"][mask] @ w[mask] / TARGET_LOSS_RATIO
-    after = comparison_rates["Adjusted GLM"][mask] @ w[mask] / TARGET_LOSS_RATIO
+    before = comparison_rates["Original GLM"][mask] @ w[mask] / PERMISSIBLE_LOSS_RATIO
+    after = comparison_rates["Adjusted GLM"][mask] @ w[mask] / PERMISSIBLE_LOSS_RATIO
     amount = claims[mask].sum()
     segments.append({"segment": label, "exposure": w[mask].sum(),
                      "claim count": validation.claim_count.to_numpy()[mask].sum(),
@@ -253,7 +260,7 @@ export_tariff(adjusted, after_path, recalibrate=False)
 scorecard.to_csv(output_dir / "comparison.csv")
 ```
 
-Both workbooks contain training-calibrated technical rates, not the 70% premium
+Both workbooks contain training-calibrated pure-premium rates, not the 70% premium
 scenario. Export uses `recalibrate=False` because the artifacts already record
 calibration; it must not be applied twice. Keep the fitted pipeline and source
 data/membership with the review: this recipe does not implement Excel-to-model

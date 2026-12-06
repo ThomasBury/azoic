@@ -394,7 +394,7 @@ def tariff_review(
     All runs must have the same fingerprint, portfolio basis, recorded unique IDs
     and training/validation membership. ``df`` is the original development frame
     in its saved order. ``incumbent`` has that same ID column and exactly the same
-    IDs (any order), plus finite nonnegative annual technical pure-premium rates.
+    IDs (any order), plus finite nonnegative annual pure-premium rates.
     ``segments`` names raw columns shared across candidates (default: first run
     predictors); protected columns are included automatically. CSVs contain every
     row; Markdown tables preview twelve rows. Existing output directories are
@@ -793,17 +793,18 @@ def tariff_review(
         ),
         "Reporting only scores frozen candidates; it never fits or recalibrates.",
         (
-            f"Rates are technical pure premium in {spec.currency or 'unrecorded currency'} "
+            f"Rates are pure premium in {spec.currency or 'unrecorded currency'} "
             "per exposure-year; period costs equal rate × exposure (years)."
         ),
         (
-            "Incumbent rates must use the same technical basis; commercial "
-            "loadings and upstream claim adjustments are outside this report."
+            "Incumbent rates must be pure premiums on the same loss basis; expense, "
+            "profit and commercial loadings and upstream claim adjustments are "
+            "outside this report."
         ),
         f"Record ID column: `{id_col}`. Data fingerprint: `{reference.data_fingerprint}`.",
         f"Portfolio basis: `{basis}`.",
         (
-            "O/P is aggregate observed amount / sum(rate × exposure). Gini "
+            "O/P is aggregate observed amount / sum(rate × exposure), not a loss ratio. Gini "
             "measures ranking only; deviance uses exposure weights and power=1.5."
         ),
         (
@@ -851,7 +852,7 @@ def tariff_review(
         "",
         "## Candidate scales",
         "",
-        "The incumbent is the supplied annual technical rate. "
+        "The incumbent is the supplied annual pure-premium rate. "
         "Fitted rates are raw model predictions; "
         "recalibrated and revised rates include only their already recorded multiplier. "
         "A revised structural tariff has no calibration applied.",

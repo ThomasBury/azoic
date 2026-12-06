@@ -96,7 +96,7 @@ levels separately. It does not validate final-test outcomes or change row values
 Returned DataFrames are mutable: the helper does not enforce file access control
 or prevent a caller from later supplying the wrong portfolio.
 
-`id_col` and `excluded_cols` never enter model fitting. Add incumbent technical
+`id_col` and `excluded_cols` never enter model fitting. Add incumbent pure-premium
 rates and other partition metadata to `excluded_cols` when present. Names alone
 cannot identify leakage: explicitly list predictors and review them for IDs,
 incumbent rates and information unavailable at the pricing date. Excluded columns
@@ -186,6 +186,9 @@ The observed/predicted ratio is
 
 An O/P ratio near 1 is necessary, not sufficient. Opposing segment biases can
 cancel at portfolio level, so inspect calibration and one-way tables as well.
+O/P divides claims by the model's predicted claim cost. It is not a loss ratio,
+which divides losses by earned premium (see the
+[glossary ratios](../reference/glossary.md#ratios)).
 
 Measure training O/P for **every** GLM and GBM candidate. Poisson, Gamma, and
 Tweedie losses target conditional means; they do not inherently target below
@@ -209,7 +212,7 @@ score. None of these statements guarantees held-out calibration or balance of
 a frequency–severity product. The tutorial includes fitted counterexamples
 and a Poisson control with solver tolerances.
 
-If choosing an explicit burn-cost adjustment, calculate each factor as
+If choosing an explicit calibration multiplier, calculate each factor as
 \(c_m=\sum_{\mathrm{train}}\mathrm{claim\ amount}/\sum_{\mathrm{train}}w\mu_m\)
 on the stored training rows and freeze it before inspecting test outcomes.
 Multiplying by \(c_m\) balances training totals. It need not improve test

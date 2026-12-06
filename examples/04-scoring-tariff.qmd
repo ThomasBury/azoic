@@ -61,7 +61,7 @@ a rate by that policy's exposure to get expected claim cost for its insured
 period. Columns ending in `__raw_rate` and `__adjusted_rate` are EUR per
 policy-year; `__raw_expected_period_cost` and `__adjusted_expected_period_cost`
 are EUR for that policy's insured period. "Adjusted" always means the frozen
-training O/P multiplier, not a commercial premium loading. The scoring frame
+training O/P multiplier, not an expense, profit or commercial loading. The scoring frame
 reuses known policies to demonstrate the interface; this is not a second
 performance evaluation.
 
@@ -177,7 +177,7 @@ policy-year; the factor product and training O/P are unitless. The workbook
 remains on the **raw scale**: the training multiplier is applied externally,
 exactly as in `scored`. It balances training totals, without guaranteeing this
 policy's cost or held-out calibration. These are expected claims on the tutorial's
-capped loss layer, before expenses, profit, taxes, or other commercial loadings.
+capped loss layer, before expense and profit loadings, commercial adjustments and taxes.
 
 For a tariff review, check the base rate, factor levels, mappings, loss layer,
 and raw prediction scale against the GLM diagnostics. The full-portfolio and

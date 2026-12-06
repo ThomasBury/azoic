@@ -27,6 +27,30 @@ results and the exact next action in the checkpoint, then stop.
   with `score_with_trace`.
 - ☑ [M73 — Compare two saved tariff versions](../docs/guide/operations.md#compare-two-saved-tariff-versions)
   with `compare_versions`.
+- ☑ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
+  Must pass before the 0.8.0 tag.
+- ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
+  Must pass before the 0.8.0 tag; changes unreleased formats.
+- ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
+  Requires M75.
+- ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
+  Requires M75.
+
+Hold the 0.8.0 tag until M74 and M75 pass. Tagging and publication still require
+explicit maintainer authorization.
+
+**Gated work.** Do not start these milestones until their trigger is recorded
+here. Finishing an earlier milestone is never a trigger.
+
+- ⏸ [M78 — Decide the pricing-chain scope](milestones/m74-premium-terms-and-tariff-versions.md#m78-decide-the-pricing-chain-scope):
+  a named pricing team or receiving engine asks for technical or commercial
+  premiums and supplies its loading basis.
+- ⏸ [M79 — Load the pure premium to the technical premium](milestones/m74-premium-terms-and-tariff-versions.md#m79-load-the-pure-premium-to-the-technical-premium):
+  M78 accepted and expected outputs supplied.
+- ⏸ [M80 — Apply commercial adjustments](milestones/m74-premium-terms-and-tariff-versions.md#m80-apply-commercial-adjustments):
+  a receiving team's written specification; requires M79.
+- ⏸ [M81 — Separate eligibility and decline rules](milestones/m74-premium-terms-and-tariff-versions.md#m81-separate-eligibility-and-decline-rules):
+  the M71 eligibility condition; requires M76.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -201,7 +225,149 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M73 tariff version comparison — 2026-12-05
+## Latest checkpoint — M74 premium and ratio terms — 2026-12-06
+
+Branch `docs/m74-premium-terms` from `main` at `ec11c05`. The approved plan is
+committed alone as `0120fbb`, the base for M74 review. Risk tier: low
+(documentation and help text only), so no frozen acceptance tests were written.
+Host: Claude Opus 5.5 at the session default effort. Reviewer: Codex, read-only,
+medium effort.
+
+The glossary now owns the premium ladder, ratios and terms to qualify. It cites
+Werner & Modlin, the CAS Statement of Principles, ASOP 29 and the Institut des
+actuaires course by page or slide, and reproduces the worked example of 500.
+"Technical tariff", "technical rate" and "technical pure premium" became
+pure-premium wording in project files, help text, generated review text, the
+tariff skill, docs, tutorials and design. The O/P and calibration-multiplier
+rows moved from the modelling table to the ratios table. The incumbent column
+in the docs example is `pure_premium_rate`, and tutorial 10 uses
+`PERMISSIBLE_LOSS_RATIO`. The search also missed a few contradicting phrases,
+which were fixed too: "technical basis" in the review text,
+"target-loss-ratio" in the skill and design, and "commercial premium loading"
+in tutorial 04. The `tests/test_revisions.py` fixture reason stays unchanged.
+No public identifier, CLI option, output column or format changed.
+
+The M74 search prints nothing (exit 1). `uv run azoic --help` exited 0 and shows
+the new tagline. The tutorial, reporting and CLI tests passed (80 tests), including
+the chapter 10 fresh-process test. `just check` passed Ruff, Ty and 1,618 tests,
+with four skips, two expected failures and 94 warnings (275.07 seconds).
+`just docs-build`, `git diff --check` and the local link and anchor check
+passed. IA|BE confirmation remains pending: it needs a member with access to the
+2017 underwriting guidance.
+
+Review 1 (Codex at `125334a`) reported two major and two minor glossary
+findings. All four were confirmed against the cited pages and fixed:
+
+- the technical premium now grosses up the projected pure premium including LAE;
+- rate × exposure now applies only to levels that scale with exposure;
+- the CAS tax treatment now refers to taxes paid by the insurer;
+- the French column was dropped, because slide 35 has no profit provision.
+
+The last two are deviations from the plan's standard-terms table, which the
+glossary now owns. After the fixes, `just docs-build`, the link check,
+`git diff --check` and the M74 search passed again.
+
+Review 2 (Codex at `54d8f78`) reported one major and two minor findings. All
+three were confirmed and fixed:
+
+- tutorial 10 now says the 70% permissible loss ratio covers losses and LAE,
+  and that the scenario treats capped claim costs as that whole base;
+- the combined ratio now gives both Werner & Modlin conventions;
+- the terms to qualify are labelled as Azoic conventions with page citations.
+
+The EU accounting claim about "technical" was removed, because EUR-Lex could
+not be fetched to verify it. The chapter 10 test, `just docs-build`, the link
+check, `git diff --check` and the M74 search passed after the fixes.
+
+Review 3 (Codex at `cbcb673`) reported two new findings. Both are confirmed and
+not yet fixed:
+
+- **Major.** The glossary defines \(V\) and \(Q\) as shares of the *charged*
+  premium, which the ladder calls the commercial premium. Werner & Modlin
+  (pp. 142–143) apply them to the indicated premium, which is the technical
+  premium. A 10% discount on the example of 500 leaves a 2.8% margin, not 10%.
+- **Minor.** "No premium enters" O/P contradicts the ladder, because its
+  denominator is the predicted pure-premium cost. Name the two denominators
+  instead: predicted claim cost for O/P, earned premium for the loss ratio.
+
+After escalation, the maintainer decided on 2026-12-06:
+
+- \(V\) and \(Q\) are shares of the technical premium;
+- adopt the O/P wording;
+- M74 is low risk;
+- IA|BE confirmation is not required.
+
+These are recorded as plan decisions 7–9. The glossary now defines \(V\) and
+\(Q\) on the technical premium. It shows that a 10% discount on the example cuts
+the margin to about 2.8%. O/P and the loss ratio are distinguished by their
+denominators in the glossary, the first-model guide and the actuarial-workflow
+guide. A note for Belgian actuaries links to the IA|BE publications and
+syllabus. `just docs-build`, the link check, `git diff --check` and the M74
+search passed.
+
+Review 4 (Codex at `cda5355`) reported two findings that follow from decision
+9. Both were confirmed and fixed. The permissible loss ratio row now measures
+\(F\) against the technical premium (\(F = 5\%\), PLR = 60% in the example).
+The 2.8% is now labelled the expected underwriting margin under the example's
+assumptions.
+
+`just check` at `cda5355` passed Ruff, Ty and 1,618 tests, with four skips, two
+expected failures and 94 warnings (297.44 seconds). The later `902bc2b` changes
+only the glossary and this page; `just docs-build` and the link check passed on
+it.
+
+Review 5 (Codex at `902bc2b`) found no blocking issue and two minor ones, both
+open:
+
+- The glossary says commercial adjustments act on the period premium. M80
+  lets the receiving team declare an annual or period basis. The fix is to say
+  they act on their declared basis and can break proportionality with exposure.
+- The rate definition cites ASOP 29 §2.8 from the 1997 edition. The reviewer
+  says the current edition moved it and points to ASOP 30 §2.11; this is not
+  yet verified.
+
+On PR #37 at `ce8390b`, all nine CI jobs passed and Codex found no major
+issues. CodeRabbit left seven minor findings, all confirmed and fixed. They
+include both review 5 items:
+
+- commercial adjustments act on their declared annual or period basis;
+- the rate definition now cites ASOP 30 §2.11, because the December 2023
+  ASOP 29 no longer defines a rate (checked in both PDFs);
+- the glossary's pure-premium entry now says a frequency–severity model
+  predicts the pure premium as the product of its components.
+
+The plan now links to the glossary instead of keeping a copy that contradicted
+decision 9. It also clarifies three later criteria:
+
+- M75's zero-before rule applies only to the base rate and categorical
+  factors, and numeric coefficients take the ratio exp(after − before);
+- M75's base row is the multiplier applied before term factors;
+- M77's identical-price check excludes revisions with factor replacements,
+  whose factors are relative to the revision's reference.
+
+M74 is complete. Next, after maintainer review and merge of PR #37, start M75.
+Hold the 0.8.0 tag until M75 passes.
+
+## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
+
+This was a planning session; no product code changed. On `main` at `ec11c05`,
+PR #36 has merged M72 and M73. PyPI's latest release is 0.7.2 and no `v0.8.0`
+tag exists, so both tariff formats and `compare_versions` are still unreleased.
+
+[The M74–M81 plan](milestones/m74-premium-terms-and-tariff-versions.md) records
+the diagnosis, the decisions accepted on 2026-12-06 and standard premium terms
+taken from the CAS Statement of Principles, Werner & Modlin and ASOP 29. It
+also defines four scheduled milestones and four gated ones, each with its
+completion checks. No public IA|BE definition was found. Confirming IA|BE
+alignment needs a member with access to the 2017 underwriting guidance.
+
+All local links and anchors on the three changed development pages resolved.
+`just docs-build` and `git diff --check` passed. The new page has no trailing
+whitespace. `just check` passed Ruff, Ty and 1,618 tests, with four skips, two
+expected failures and 94 warnings (268.88 seconds). A dry run of the M74 search
+found 37 matching lines, the baseline M74 must clear.
+
+## Previous checkpoint — M73 tariff version comparison — 2026-12-05
 
 Started after the M72 handoff. The working tree includes the validated M72
 changes on the reviewed M71 merge at `d780ffdcb00cf86c6b473c1ac01d063fb32f2c7f`.

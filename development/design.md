@@ -9,9 +9,10 @@ Historical plans/results live in the [archive](archive/PRD.md); they are not cur
 
 ## Scope and architecture
 
-Azoic models non-life technical pure premium, frequency and severity. Commercial
-loadings, taxes, discounts, retention, claims development and inflation are explicit
-upstream/downstream assumptions. It is not reserving, fraud detection, policy
+Azoic models the non-life pure premium, frequency and severity. Expense and
+profit loadings, commercial adjustments, taxes, retention, claims development and
+inflation are explicit upstream/downstream assumptions; the
+[premium ladder](../docs/reference/glossary.md#premium-ladder) names each level. It is not reserving, fraud detection, policy
 administration, AutoML, a cloud platform or a Guidewire integration engine.
 
 Keep 13 flat modules under `src/azoic/`, with no `utils.py` or speculative subpackages:
@@ -142,7 +143,7 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   integer, float and string keys are distinct. Raw tariffs reject unseen levels.
   Fixed groups apply their explicit unseen route separately from the missing route.
 - Tariff review scores frozen candidates on original fingerprinted development data,
-  aligns incumbent technical rates by unique ID and rejects mixed basis/splits.
+  aligns incumbent pure-premium rates by unique ID and rejects mixed basis/splits.
   Require a new output directory, complete CSV evidence and explicit candidate scales;
   percentage changes are undefined for every zero incumbent. Never fit/recalibrate
   while reporting. Omit selection and rationale together to generate pending
@@ -224,6 +225,9 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   to the independent Quarto book. Keep Zensical's default theme, cards only on hubs,
   and JavaScript limited to the official MathJax helper/runtime. Internal maintenance
   records stay outside the published site. Do not commit generated outputs or fetched data.
+- The [glossary](../docs/reference/glossary.md) owns premium and ratio terms. New APIs,
+  outputs, reports and documentation use its premium ladder and ratios: the pure
+  premium is never called technical, and O/P is never called a loss ratio.
 - Each tutorial chapter creates its own artifacts; shared setup uses `include: false`.
   Direct GLM/raw GBM stay on the main path; explicitly construct the structured teacher
   in optional distillation/tuning. Show one numeric bin/group before full inspection,
@@ -233,8 +237,8 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
 - Tutorial source-to-target accounting preserves loader rules. Sensitivity uses the
   population passing all other rules, fixed Area/age strata and identical retained IDs
   across claim caps. Missing-cost scenarios are assumptions, never loader/model-input
-  changes. Separate teacher fidelity from claims performance and label the 70% target
-  loss-ratio premium example as an assumption. Workbook use still needs fitted
+  changes. Separate teacher fidelity from claims performance and label the 70%
+  permissible-loss-ratio premium example as an assumption. Workbook use still needs fitted
   preprocessing; do not introduce an Excel importer.
 - Three user skills live in `src/azoic/.agents/skills/` as ordinary package data with
   self-contained references and minimal generated OpenAI metadata. Preserve automatic
@@ -263,6 +267,10 @@ These are constraints, not scheduled milestones. Reconsider only with concrete n
   measured native lookup optimization adds neither caches nor new fitted state.
 - Defer a graphical workbench, generic deployment system, new model families,
   standalone workbook scorer and distributed execution.
+- Pricing beyond the pure premium (technical premium, commercial adjustments)
+  and eligibility rules: a receiving team's loading basis or rule with expected
+  outcomes, under the [gated milestones](milestones/m74-premium-terms-and-tariff-versions.md#gated-milestones).
+  Taxes, fees and rate optimisation stay downstream.
 
 Earlier cuts remain deliberate:
 

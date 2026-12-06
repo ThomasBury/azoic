@@ -1,4 +1,4 @@
-"""Azoic: scikit-learn-compatible toolkit for non-life technical tariff modelling.
+"""Azoic: scikit-learn-compatible toolkit for non-life pure-premium tariff modelling.
 
 Public names are loaded on first access. ``import azoic`` and ``dir(azoic)``
 do not import modelling, plotting, or optional tracking/tuning backends.

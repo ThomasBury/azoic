@@ -50,7 +50,7 @@ candidate; the optional balance derivation below explains why.
 “Raw-feature GBM” describes its inputs. “Raw rates” means no level adjustment,
 regardless of whether the model uses raw features or fitted bins.
 
-## Freeze a training burn-cost adjustment
+## Freeze a training calibration multiplier
 
 For this tutorial, explicitly multiply **every** GLM and GBM candidate's rates
 by its training observed/predicted ratio:

@@ -1,8 +1,8 @@
-# Review frozen candidates against incumbent technical rates
+# Review frozen candidates against incumbent pure-premium rates
 
 Check the installed version and artifact trust first. Inputs are saved development
 candidates, their exact original development frame, an incumbent frame with the
-same unique ID column and annual technical `incumbent_rate`, and a new output
+same unique ID column and annual pure-premium `incumbent_rate`, and a new output
 directory. All candidates must share the same portfolio basis, fingerprint and
 development split membership. Candidates may use different mappings and features.
 
@@ -39,7 +39,7 @@ review_path = tariff_review(
 This scores frozen rates; it never fits or recalibrates. Retain complete CSVs,
 candidate scales and per-record changes. Percentage changes are undefined for
 every zero incumbent, including zero-to-zero; do not turn them into zero percent
-or silently remove them. Technical pure premium is not commercial premium.
-Any target-loss-ratio scenario (for example 70%) is an explicit assumption, not
-an estimated result. Review bundles contain IDs/outcomes and require data handling
+or silently remove them. The pure premium is not a technical or commercial
+premium. Any permissible-loss-ratio scenario (for example 70%) is an explicit
+assumption, not an estimated result. Review bundles contain IDs/outcomes and require data handling
 appropriate to the source portfolio. Human selection is not final-test evidence.
