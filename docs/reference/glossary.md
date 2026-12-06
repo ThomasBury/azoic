@@ -96,22 +96,27 @@ Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
 | LAE ratio | Loss adjustment expenses ÷ losses. The denominator is losses, not premium | WM p. 9 |
 | Underwriting expense ratio | Underwriting expenses ÷ premium: acquisition-type expenses ÷ written premium, general expenses ÷ earned premium | WM p. 9 |
 | Operating expense ratio (OER) | Underwriting expense ratio + LAE ÷ earned premium | WM p. 10 |
-| Combined ratio | Loss ratio excluding LAE + OER | WM p. 10 |
+| Combined ratio | Loss ratio excluding LAE + LAE ÷ earned premium + underwriting expenses ÷ written premium (historical convention). Companies that divide expenses incurred throughout the policy by earned premium use loss ratio excluding LAE + OER instead. State the convention | WM p. 10 |
 | Variable permissible loss ratio (VPLR) | \(1 - V - Q\) | WM p. 139 |
 | Total permissible loss ratio (PLR) | \(1 - F - V - Q\): the share of each premium unit available for losses and LAE | WM p. 139 |
 
 ## Terms to qualify
 
-- **"Technical" alone.** CAS gives it no premium meaning, and European accounts
-  use it for technical provisions and the technical account. Use it only for
-  the technical premium, never for the pure premium.
-- **"Commercial" alone.** In CAS usage it means commercial lines. Say
-  "commercial premium" for the premium level.
+These are Azoic's wording conventions. A source is given where a convention
+follows one.
+
+- **"Technical" alone.** Werner and Modlin define no technical premium; the
+  term is this ladder's label. Use the word only in "technical premium", never
+  for the pure premium.
+- **"Commercial" alone.** Werner and Modlin use it for commercial lines of
+  business [WM ch. 15, p. 289]. Say "commercial premium" for the premium level.
 - **"Gross" and "net".** Always say "of reinsurance" or "of taxes".
-- **"Burning cost".** Use it only as a synonym of the pure premium.
-- **"Loss ratio".** Never use it for O/P.
-- **"Rate" and "premium".** A rate is per exposure-year; a premium is an amount
-  for a stated period.
+- **"Burning cost".** Use it only as a synonym of the pure premium [WM p. 8].
+- **"Loss ratio".** Its denominator is a premium [WM p. 9], so never use it for
+  O/P.
+- **"Rate" and "premium".** A premium is calculated from a rate per unit
+  of exposure [WM p. 13]; Azoic's exposure unit is the year. A premium is an
+  amount for a stated period [WM p. 2].
 
 ## Sources
 

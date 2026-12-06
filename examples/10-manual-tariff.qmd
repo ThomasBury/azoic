@@ -165,8 +165,12 @@ not guarantee validation adequacy or preserve every segment's premium.
 
 There is no actual earned-premium column in freMTPL2. Assume an illustrative
 **70% total permissible loss ratio**, the share of each premium unit available
-for claims, held constant across candidates. Scenario period premium grosses up
-the pure premium: exposure × pure-premium annual rate / 0.70. Scenario loss
+for losses and loss adjustment expenses (LAE), held constant across candidates.
+Scenario period premium grosses up the pure premium: exposure × pure-premium
+annual rate / 0.70. The scenario treats the recorded capped claim costs as the
+whole loss and LAE base, although their expense content is unknown (see the
+[source evidence register](01-portfolio.qmd#source-evidence-register)); LAE
+outside them would need a separate provision before the gross-up. Scenario loss
 ratio is observed capped claims / scenario premium. Thus **LR = 0.70 × O/P**,
 including within segments; it is a pricing interpretation of calibration, not
 another independent measure of accuracy. This is a repricing scenario, not an

@@ -267,8 +267,20 @@ The last two are deviations from the plan's standard-terms table, which the
 glossary now owns. After the fixes, `just docs-build`, the link check,
 `git diff --check` and the M74 search passed again.
 
-Next, run review 2 on the fix commit, then mark M74 ☑ if no blocking finding
-remains.
+Review 2 (Codex at `54d8f78`) reported one major and two minor findings. All
+three were confirmed and fixed:
+
+- tutorial 10 now says the 70% permissible loss ratio covers losses and LAE,
+  and that the scenario treats capped claim costs as that whole base;
+- the combined ratio now gives both Werner & Modlin conventions;
+- the terms to qualify are labelled as Azoic conventions with page citations.
+
+The EU accounting claim about "technical" was removed, because EUR-Lex could
+not be fetched to verify it. The chapter 10 test, `just docs-build`, the link
+check, `git diff --check` and the M74 search passed after the fixes.
+
+Next, run review 3. If it raises new blocking findings, stop and escalate to
+the maintainer instead of starting a third corrective cycle.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 
