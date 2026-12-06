@@ -305,8 +305,14 @@ guide. A note for Belgian actuaries links to the IA|BE publications and
 syllabus. `just docs-build`, the link check, `git diff --check` and the M74
 search passed.
 
-Next, run the final review and the full checks, then mark M74 ☑ if no
-blocking finding remains.
+Review 4 (Codex at `cda5355`) reported two findings that follow from decision
+9. Both were confirmed and fixed. The permissible loss ratio row now measures
+\(F\) against the technical premium (\(F = 5\%\), PLR = 60% in the example).
+The 2.8% is now labelled the expected underwriting margin under the example's
+assumptions.
+
+Next, run one confirmatory review. If it is clean, mark M74 ☑; otherwise stop
+and report its findings to the maintainer.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 

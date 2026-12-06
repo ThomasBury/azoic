@@ -47,8 +47,9 @@ In the technical premium:
   insurer bears, such as commission and premium-proportional costs;
 - \(Q\) is the underwriting profit and contingency provision, also a share of
   the technical premium;
-- the fixed expense per exposure is the amount per exposure-year represented by
-  the fixed expense ratio \(F\) [WM p. 131].
+- the fixed expense per exposure is the fixed underwriting expense per
+  exposure-year [WM p. 131]. Divided by the technical premium on the same
+  exposure, it is the fixed expense ratio \(F\).
 
 The worked example in Werner and Modlin [WM p. 142] has a projected pure premium
 of 300 including LAE, a fixed expense of 25 per exposure, \(V = 25\%\) and
@@ -64,8 +65,9 @@ by \(1 - V - Q\). Multiplying the costs by \(1 + V + Q\) instead would give
 
 Discounts and other commercial adjustments change the margin actually earned.
 A 10% discount on the example charges 450. If variable expenses stay at 25% of
-the premium charged, the margin falls to \(450 - 112.50 - 325 = 12.50\), about
-2.8% of the premium instead of 10%.
+the premium charged, the expected underwriting margin under the example's
+assumptions falls to \(450 - 112.50 - 325 = 12.50\), about 2.8% of the premium
+instead of 10%.
 
 The pure, projected pure and technical premiums each have an annual **rate**,
 per exposure-year, and a **period premium**: the rate times the exposure in
@@ -110,7 +112,7 @@ Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
 | Operating expense ratio (OER) | Underwriting expense ratio + LAE ÷ earned premium | WM p. 10 |
 | Combined ratio | Loss ratio excluding LAE + LAE ÷ earned premium + underwriting expenses ÷ written premium (historical convention). Companies that divide expenses incurred throughout the policy by earned premium use loss ratio excluding LAE + OER instead. State the convention | WM p. 10 |
 | Variable permissible loss ratio (VPLR) | \(1 - V - Q\) | WM p. 139 |
-| Total permissible loss ratio (PLR) | \(1 - F - V - Q\): the share of each premium unit available for losses and LAE | WM p. 139 |
+| Total permissible loss ratio (PLR) | \(1 - F - V - Q\): the share of each premium unit available for losses and LAE, with \(F\), \(V\) and \(Q\) all measured against the technical premium. In the example, \(F = 25/500 = 5\%\) and PLR = 300/500 = 60% | WM p. 139 |
 
 ## Terms to qualify
 
