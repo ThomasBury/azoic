@@ -238,8 +238,52 @@ The plan now pins four interface details the frozen tests need: where
 and `ValueError` for an invalid reference. They follow the existing formats
 and need maintainer review in the PR.
 
-Next: commit this start record as the base, have Codex write the acceptance
-tests from the plan and public interface, and confirm that they fail on the base.
+The start record is the base, `338b168`. Codex (high effort, fresh session,
+plan and public interface only) wrote `tests/test_tariff_versions_acceptance.py`,
+frozen at `1e1bbaa`. On the base, 21 tests failed for missing behaviour and 7
+passed: the preserved workbook levels (2), the Node reader accepting a valid
+non-unit reference (1), and four loader rejections that the base raised only
+because it forbids unknown fields. A base-commit script confirmed the tests'
+expected first levels (`9`, `"west"`, grouped `"zoned"`) for direct, pipeline
+and distilled GLMs. On `main` at `d6644fe`, `just check` passed Ruff, Ty and
+1,618 tests, with four skips, two expected failures and 94 warnings.
+
+Implementation:
+
+- `azoic.tariff.1` categorical terms carry a required typed `reference`. The
+  scorer requires it to be one of the term's levels by type and value; scoring
+  ignores it. `export_tariff_json`, which every typed export path uses, writes
+  the extracted or revised tariff's reference, glum's first model level.
+- `compare_versions` reports `ratio` instead of `difference`: after ÷ before for
+  the base rate and factors, exp(after − before) for numeric log coefficients,
+  and `null` when the row is added or removed, the denominator is zero, or the
+  result is not finite. A sorted `references` list reports each categorical
+  feature's typed base level on both sides.
+- The Node reader rejects a missing reference or one outside the levels.
+- The operations guide, design contracts and unreleased changelog describe
+  the reference, the ratio and the base row. Existing tests now carry
+  references and ratios. The loader test adds out-of-level and `2`/`"2"`
+  reference cases. The distribution smoke asserts a unit base-rate ratio and
+  unchanged references.
+
+Checks on the implementation:
+
+- `uv run pytest tests/test_tariff_versions_acceptance.py`: 28 passed, and
+  `git diff 1e1bbaa -- tests/test_tariff_versions_acceptance.py` is empty.
+- `just check`: Ruff, Ty, and 1,646 tests passed, with four skips, two expected
+  failures and 96 warnings (791 seconds). The extra warnings are the acceptance
+  fixtures' expected unseen-level messages from AutoGrouper.
+- `just docs-build` and `git diff --check` passed.
+- Node 26.9.0 ran the agreement checks in the tariff tests.
+- `uv build` produced the 0.8.0 wheel and sdist. Fresh, isolated Python 3.12.7
+  installs of each passed `tests/smoke_distribution.py` outside the checkout,
+  including the saved YAML and JSON plan comparison, and `azoic --help`.
+
+Deviation: the operations guide tells users to score both plans for price
+effects instead of pointing to M76, because public documentation describes
+current behaviour. `development/design.md` points to M76.
+
+Next: Codex review, read-only at high effort, of `338b168...HEAD`.
 
 ## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 

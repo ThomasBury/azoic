@@ -789,7 +789,7 @@ The bundle has three files.
 
 | File | Contents |
 | --- | --- |
-| `tariff.json` | `azoic.tariff.1`, tariff identity, predictor units, available loss basis and currency, ordered transformations, fitted base, log coefficients and categorical factors |
+| `tariff.json` | `azoic.tariff.1`, tariff identity, predictor units, available loss basis and currency, ordered transformations, fitted base, log coefficients, and categorical factors with each feature's base level |
 | `tariff.schema.json` | Draft 2020-12 JSON Schema for `tariff.json` |
 | `agreement.json` | Matching format and tariff identity, typed synthetic inputs, exposure in years and unrounded expected rates and period costs or explicit rejections |
 
@@ -810,8 +810,11 @@ apply only to the workbook handoff.
 ### Inspect and score a batch in Python
 
 Read the loss basis, annual base rate and factors from `tariff.json`.
-Numeric terms list log coefficients. Each categorical factor has a typed
-level and a multiplicative factor.
+Numeric terms list log coefficients. Each categorical term records its typed
+`reference`, the base level that the base rate refers to, and gives each
+typed level a multiplicative factor. Export uses the first model level of
+each feature as the reference. A revision keeps that reference even when it
+changes the level's factor.
 
 ```python
 import json
@@ -826,7 +829,7 @@ document = json.loads(path.read_text(encoding="utf-8"))
 print(document["loss_basis"], document["base_rate"], document["prediction_unit"])
 print(pd.DataFrame(document["numeric_terms"]))
 for term in document["categorical_terms"]:
-    print(term["feature"], pd.json_normalize(term["levels"]))
+    print(term["feature"], term["reference"], pd.json_normalize(term["levels"]))
 
 tariff = load_tariff_json(path)
 quotes = pd.read_parquet("synthetic-cases.parquet").assign(exposure_years=0.5)
@@ -835,7 +838,8 @@ print(scores[["predicted_rate", "predicted_period_cost"]])
 ```
 
 The loader reads JSON regardless of the filename and checks the format, schema
-and routing rules. Supply the raw predictors and a separate exposure column.
+and routing rules. Each `reference` must match one of its term's levels by type
+and value. Supply the raw predictors and a separate exposure column.
 The scorer keeps the quote index and ignores extra columns. An invalid quote
 stops the batch with its row position, index and the failed input check.
 Change the exposure for a quote to change its period cost while keeping its
@@ -859,7 +863,8 @@ annual rate.
    zero base produces a zero rate. Otherwise start with `log(base_rate)`,
    add each `log_coefficient * value` in numeric-term order and then
    each `log(factor)` in categorical-term order. Exponentiate the sum once.
-   The annual rate must be finite and positive for a positive base.
+   The annual rate must be finite and positive for a positive base. The
+   `reference` labels do not enter the price.
 3. Use finite, nonnegative exposure in years. Multiply the unrounded annual
    rate by exposure for the period cost. Reject a quote if this product is
    nonfinite. Agreement cases use half-year exposure. Compare prices at
@@ -1004,13 +1009,27 @@ print(impact.round(2))
 ```
 
 The comparison reports each plan's IDs, business labels, prediction unit and
-loss basis. Check `loss_basis_changed` before interpreting term differences.
-`base_rate` and `terms` show the before and after values, their difference
-(after minus before), and the status `unchanged`, `changed`, `added` or
-`removed`. Numeric terms use log coefficients. Categorical terms use stored
-factors and match levels by type and value. A predictor kind change produces
-a removal and an addition. A missing value or a difference outside the
-finite floating-point range appears as `null`.
+loss basis. Check `loss_basis_changed` before interpreting term changes.
+`base_rate` and `terms` show the before and after values, their `ratio`, and
+the status `unchanged`, `changed`, `added` or `removed`. The ratio is the
+multiplicative effect of the change on price: after divided by before for the
+base rate and categorical factors, so 0.5 to 0.6 gives 1.2 and 2.0 to 2.1
+gives 1.05. Numeric terms store log coefficients, so their ratio is
+`exp(after - before)`, the change in the factor per unit of the input.
+Categorical terms match levels by type and value. A predictor kind change
+produces a removal and an addition. The ratio is `null` for added or removed
+rows, for a base rate or factor that was zero before, and when the result is
+outside the finite floating-point range.
+
+`references` gives each categorical feature's typed base level before and
+after, with `null` on a side where the feature has no categorical term, and a
+`changed` flag. The `base_rate` row is the multiplier applied before the term
+factors. It equals the rate at the base levels with every numeric input at
+zero only while the base levels' factors are 1, which a revision can change.
+Moving the base level of a feature changes the base rate and every factor of
+that feature by one common ratio, its inverse on the base rate, while prices
+stay the same. Score the same quotes with both plans to measure the effect on
+prices.
 
 `routing` lists the rules on each side for every transformed feature, in
 scoring order. The `changed` flag compares bin edges, closure, label order

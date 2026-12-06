@@ -107,6 +107,12 @@ assert.equal(agreement.format, tariff.format);
 assert.equal(agreement.tariff_id, tariff.tariff_id);
 assert.ok(agreement.cases.length > 0);
 const predictors = tariff.features.map(({ name }) => name).sort();
+for (const { feature, reference, levels } of tariff.categorical_terms) {
+    assert.ok(
+        reference && levels.some((row) => typedKey(row.level) === typedKey(reference)),
+        `${feature} reference must be one of its levels`,
+    );
+}
 
 for (const quote of agreement.cases) {
     assert.deepEqual(Object.keys(quote.input).sort(), predictors, quote.case);

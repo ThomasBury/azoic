@@ -182,13 +182,19 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   strictly typed tariff, its Draft 2020-12 schema and synthetic agreement cases.
   Tags distinguish boolean, integer, float and text values. Integers use
   decimal strings. The base already includes any recorded revision calibration.
+  Each categorical term records its typed `reference`, the base level that the
+  base rate refers to: glum's first model level for every export path,
+  including pipelines, revisions and distilled students. A revision keeps its
+  reference even when it changes that level's factor.
   Keep the fitted object, Run configuration, paths and membership in the audit
   workflow. Preserve categorical scalar types when scoring raw probes against
   the frozen fit. Supply synthetic placeholders for any pass-through columns
   required only by the fitted schema. Publish a new directory after validating
   all staged JSON. Excel representability checks belong to the workbook path.
 - `load_tariff_json` validates the version, schema and scoring invariants in
-  `tariff.json`. Its scorer applies transformations in order and matches
+  `tariff.json`, including that each `reference` matches one of its term's
+  levels by type and value. Scoring ignores `reference`. The scorer applies
+  transformations in order and matches
   categorical values by type and value. A later bin can consume a finite
   numeric text destination. The scorer returns unrounded annual rates and
   rate times exposure for quote batches, preserves the index, and raises on
@@ -215,9 +221,19 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   until a receiving team supplies a concrete rule and expected outcomes.
 - `TariffPlan.compare_versions` compares verified stored data in a deterministic
   order. Term identity includes the predictor and term kinds and the tagged
-  categorical level. Routing compares each predictor's ordered rules and typed
-  destinations, independent of step names and group-entry order. Pricing impact
-  is measured by scoring the same quotes with each saved plan.
+  categorical level. Each base-rate and term row reports `ratio`, the
+  multiplicative effect on price: after ÷ before for the base rate and
+  categorical factors, and exp(after − before), computed in log space, for
+  numeric log coefficients. The ratio is `null` for added or removed rows, for a
+  zero before value of the base rate or a factor, and when it is not finite.
+  `references` lists each categorical feature's typed base level on both sides.
+  The diff never re-aligns factors to a common base level, because a revision
+  may change the base level's own factor. The base row is the multiplier
+  applied before term factors. It equals the rate at the base levels with every
+  numeric input at zero only while the base levels' factors are 1. Routing
+  compares each predictor's ordered rules and typed destinations, independent
+  of step names and group-entry order. Pricing impact is measured by scoring the
+  same quotes with each saved plan; M76 plans a premium comparison.
 
 ## Documentation, tutorial and packaged skills
 

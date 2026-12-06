@@ -416,6 +416,8 @@ with tempfile.TemporaryDirectory() as folder:
             "assert diff['before']['tariff_id'] == diff['after']['tariff_id']\n"
             "assert diff['before']['version'] == '1.10' and diff['after']['version'] == '1.11'\n"
             "assert diff['base_rate']['status'] == 'unchanged'\n"
+            "assert diff['base_rate']['ratio'] == 1.0\n"
+            "assert diff['references'] and not any(row['changed'] for row in diff['references'])\n"
             "assert all(row['status'] == 'unchanged' for row in diff['terms'])\n"
             "assert not any(row['changed'] for row in diff['routing'])\n"
             "assert not diff['loss_basis_changed']\n"

@@ -19,7 +19,13 @@
   tariff plan. Each trace records routing, factors, running annual rates and
   the exact scored price for its row position.
 - Compare two saved tariff plans with `compare_versions` for changes in their
-  loss basis, base rate, numeric coefficients, categorical factors and routing.
+  loss basis, base rate, base levels, numeric coefficients, categorical factors
+  and routing. Each base-rate and term change reports its multiplicative
+  effect on price as `ratio`. Numeric log coefficients use
+  `exp(after - before)`.
+- Each categorical term in `azoic.tariff.1` records its typed base level as
+  `reference`. Export writes the first model level, and the loader and the Node
+  verifier require it to be one of the term's levels. Scoring ignores it.
 - `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
   duplicate JSON keys, regardless of filename.
 - The glossary defines the premium ladder (pure, technical and commercial

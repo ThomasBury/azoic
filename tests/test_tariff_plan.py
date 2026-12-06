@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -248,6 +249,7 @@ def _tariff_document(base, numeric, categorical, *, transformations=(), numeric_
         "categorical_terms": [
             {
                 "feature": name,
+                "reference": azoic.tariff._label_json(levels[0][0]),
                 "levels": [
                     {"level": azoic.tariff._label_json(level), "factor": factor}
                     for level, factor in levels
@@ -299,9 +301,24 @@ def test_compare_versions_reports_typed_terms_and_predictor_kind_changes(tmp_pat
     assert comparison["base_rate"] == {
         "before": 100.0,
         "after": 120.0,
-        "difference": 20.0,
+        "ratio": 1.2,
         "status": "changed",
     }
+    assert comparison["references"] == [
+        {"feature": "morph", "before": low, "after": low, "changed": False},
+        {
+            "feature": "segment",
+            "before": {"type": "str", "value": "2"},
+            "after": {"type": "int", "value": str(2**53 + 1)},
+            "changed": True,
+        },
+        {
+            "feature": "switch",
+            "before": None,
+            "after": {"type": "str", "value": "known"},
+            "changed": True,
+        },
+    ]
     assert comparison["loss_basis_changed"] is True
     assert comparison["before"]["loss_basis"] == before_doc["loss_basis"]
     assert comparison["after"]["loss_basis"] == after_doc["loss_basis"]
@@ -347,26 +364,26 @@ def test_compare_versions_reports_typed_terms_and_predictor_kind_changes(tmp_pat
         ("int", str(2**53 + 1)),
         ("str", "2"),
     ]
-    assert [(row["status"], row["before"], row["after"], row["difference"]) for row in terms] == [
+    assert [(row["status"], row["before"], row["after"], row["ratio"]) for row in terms] == [
         ("added", None, 0.0, None),
         ("removed", 1.0, None, None),
         ("added", None, 1.0, None),
         ("removed", 0.0, None, None),
-        ("unchanged", 1.0, 1.0, 0.0),
-        ("changed", 1.5, 2.0, 0.5),
-        ("unchanged", 1.25, 1.25, 0.0),
-        ("unchanged", 1.25, 1.25, 0.0),
+        ("unchanged", 1.0, 1.0, 1.0),
+        ("changed", 1.5, 2.0, 2.0 / 1.5),
+        ("unchanged", 1.25, 1.25, 1.0),
+        ("unchanged", 1.25, 1.25, 1.0),
         ("added", None, 1.75, None),
         ("removed", 2.0, None, None),
         ("added", None, 1.0, None),
         ("removed", 0.5, None, None),
         ("changed", -1e308, 1e308, None),
-        ("changed", 0.25, 0.75, 0.5),
+        ("changed", 0.25, 0.75, math.exp(0.5)),
     ]
     assert json.dumps(comparison, sort_keys=False, allow_nan=False) == json.dumps(
         before.compare_versions(after), sort_keys=False, allow_nan=False
     )
-    assert after.compare_versions(before)["base_rate"]["difference"] == -20.0
+    assert after.compare_versions(before)["base_rate"]["ratio"] == 100.0 / 120.0
 
 
 def test_compare_versions_accepts_equivalent_formats_and_metadata_only_revisions(
