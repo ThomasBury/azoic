@@ -283,7 +283,24 @@ Deviation: the operations guide tells users to score both plans for price
 effects instead of pointing to M76, because public documentation describes
 current behaviour. `development/design.md` points to M76.
 
-Next: Codex review, read-only at high effort, of `338b168...HEAD`.
+Review 1 (Codex, read-only, high effort, base `338b168`, reviewed `38d2cf8`)
+did not finish. Codex hit its ChatGPT usage limit after about 82,000 tokens
+and returned no findings; the limit resets on 2026-12-10 at 09:50. No paid
+credits were used. Before stopping it reran Ty, which passed, and probed
+ratio underflow. That edge is confirmed but not changed, because the plan
+nulls only results that are not finite:
+
+- **Open question.** A ratio that underflows is `0.0`, while one that
+  overflows is `null`. For example, a log coefficient moving from 1e308 to
+  −1e308, or a factor moving from 1e308 to 1e-308, reports `0.0`. A change
+  between positive factors or exponentials always has a positive true ratio,
+  so `null` may be more honest there. A base rate moving to zero legitimately
+  reports `0.0`, as the frozen tests require.
+
+The gate is not passed: the independent review is missing, so no PR was opened.
+Next: the maintainer either reruns the Codex review at `HEAD` after the reset,
+or approves a same-provider (Claude) read-only review, recorded as such. Then
+adjudicate, run the gate and open the PR. M75 stays ◐.
 
 ## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 
