@@ -1,20 +1,21 @@
 # Glossary
 
 Short definitions of the actuarial and modelling terms used across the guides.
-Each entry points to the page that develops it.
+Each entry points to the page that develops it. This page owns the premium and
+ratio terms: documentation, reports and new outputs use them as defined here.
+
+## Modelling and diagnostics
 
 | Term | Meaning |
 |---|---|
-| Pure premium | Expected claim amount per unit of exposure -- the rate every Azoic estimator predicts. See [Actuarial workflow](../guide/actuarial-workflow.md) |
+| Pure premium | Expected claim amount per unit of exposure -- the rate every Azoic estimator predicts. See the [premium ladder](#premium-ladder) and [Actuarial workflow](../guide/actuarial-workflow.md) |
 | Exposure | How much risk a row represents (for example policy-years); carried inside `X` and used as `sample_weight`, never as a feature |
-| O/P ratio | Observed over predicted portfolio total, \(\sum_i \text{claim amount}_i / \sum_i \text{exposure}_i\,\widehat{\text{pure premium}}_i\); near 1 is necessary, not sufficient |
 | Tweedie deviance | Exposure-weighted mean deviance at power \(p\); experiment `deviance_test` fixes \(p = 1.5\) |
 | \(D^2\) | \(1 - \text{candidate deviance} / \text{null deviance}\); comparable only within a common response family |
-| Gini / Lorenz concentration | Ranking-only metric from the concentration curve, \(G = 1 - 2\int_0^1 C(u)\,du\); never evidence of calibration -- pair with O/P and `calibration_table` |
+| Gini / Lorenz concentration | Ranking-only metric from the concentration curve, \(G = 1 - 2\int_0^1 C(u)\,du\); never evidence of calibration -- pair with [O/P](#ratios) and `calibration_table` |
 | Lift | Observed and predicted pure-premium rates by predicted-risk segment; Azoic plots absolute rates without dividing by the portfolio average. See [Diagnostics and visualization](../guide/diagnostics-visualization.md) |
 | Double lift | Segments binned by the ratio of two models' predictions, each compared with observations inside the ratio group |
 | Calibration | Agreement between observed and predicted totals, portfolio-level (O/P) and per-segment (`calibration_table`) |
-| Burn-cost factor \(c_m\) | Training-derived multiplier \(\sum_{\text{train}} \text{claim amount} / \sum_{\text{train}} w\,\mu_m\); balances training totals and is frozen before any test inspection |
 | Base, factors, relativities | The multiplicative tariff structure: an intercept base times per-feature level factors, exported to xlsx |
 | Frequency--severity | Product of a claim-count rate model (all rows) and a claim-size model (rows with `claim_count > 0` only) |
 | PDP / ICE | Partial dependence -- the exposure-weighted average prediction while varying one feature; individual conditional expectation -- one curve per sampled row |
@@ -22,6 +23,100 @@ Each entry points to the page that develops it.
 | Recalibration | Shifting the tariff base to reproduce an observed claim total; CLI export uses training rows only, library callers select their calibration frame and keep evaluation rows separate. See [Reporting and operations](../guide/operations.md) |
 | Temporal split | Outer holdout on the latest fraction of `spec.time_col`; equal timestamps never cross the boundary |
 | Stability | Per-period diagnostics (exposure, O/P, Gini, deviance, \(D^2\)) through real time via `stability_table` |
+
+## Premium ladder
+
+Azoic estimates the pure premium. The higher levels are defined so that
+documents, reports and receiving systems share one vocabulary; Azoic does not
+compute them.
+
+| Level | Definition | CAS term | French term |
+|---|---|---|---|
+| Pure premium | Expected claim cost per exposure-year on the declared loss basis. State whether claim amounts include allocated (ALAE) or unallocated (ULAE) loss adjustment expenses | Pure premium, also called loss cost or burning cost [WM p. 8] | Prime pure [IA slide 35] |
+| Projected pure premium | The pure premium projected by trend and development to the period in which the rates apply, plus any large-loss loading | Projected pure premium [WM pp. 141–142] | — |
+| Technical premium | \((\text{projected pure premium} + \text{fixed expense per exposure}) / (1 - V - Q)\): the price that covers expected costs | Indicated average rate [WM pp. 141–143]. A rate is "an estimate of the expected value of future costs" [SoP Principle 1; ASOP 29 §2.8] | Prime commerciale when no commercial adjustment applies [IA slide 35] |
+| Commercial premium | The premium charged before taxes and fees: the technical premium after discounts, movement caps, minimum premium and rounding | Premium, "the amount the insured pays" [WM p. 2] | Prime commerciale [IA slide 35] |
+| Total premium payable | Commercial premium plus taxes, levies and policy fees | No separate level: premium taxes, licences and fees are underwriting expenses inside the rate [WM pp. 4–5] | — |
+
+In the technical premium:
+
+- \(V\) is the share of the charged premium taken by variable expenses the
+  insurer bears, such as commission and premium-proportional costs;
+- \(Q\) is the underwriting profit and contingency provision, also a share of
+  the charged premium;
+- the fixed expense per exposure is the amount per exposure-year represented by
+  the fixed expense ratio \(F\) [WM p. 131].
+
+The worked example in Werner and Modlin [WM p. 142] has a projected pure premium
+of 300 including LAE, a fixed expense of 25 per exposure, \(V = 25\%\) and
+\(Q = 10\%\):
+
+\[
+\text{technical premium} = \frac{300 + 25}{1 - 0.25 - 0.10} = \frac{325}{0.65} = 500.
+\]
+
+\(V\) and \(Q\) are shares of the premium, not of cost, so the costs are divided
+by \(1 - V - Q\). Multiplying the costs by \(1 + V + Q\) instead would give
+438.75 and underfund the expenses and profit.
+
+Each level has an annual **rate**, per exposure-year, and a **period
+premium**: the rate times the exposure in years. Azoic's `predicted_rate` is
+the pure-premium rate and `predicted_period_cost` is the expected claim cost for
+the period.
+
+Azoic follows the European presentation and keeps taxes, levies and fees above
+the commercial premium, whereas CAS counts them inside the rate; say which
+convention a document uses. The French chain
+also names an intermediate *prime d'inventaire*, the pure premium plus
+management expenses; acquisition costs then give the *prime commerciale*
+[IA slide 35].
+
+Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
+[dataset specification](configuration-cli.md#datasetspec).
+
+## Ratios
+
+| Ratio | Definition | Source |
+|---|---|---|
+| Frequency | Claim count ÷ earned exposure | WM p. 7 |
+| Severity | Losses ÷ claim count | WM p. 7 |
+| Pure premium | Losses ÷ exposure = frequency × severity | WM p. 8 |
+| O/P | Observed claim amount ÷ predicted pure-premium cost on the same rows, \(\sum_i \text{claim amount}_i / \sum_i \text{exposure}_i\,\widehat{\text{pure premium}}_i\). Near 1 is necessary, not sufficient. A calibration check of the model, not a loss ratio: no premium enters it | [Actuarial workflow](../guide/actuarial-workflow.md#portfolio-and-segment-calibration) |
+| Calibration multiplier \(c_m\) | Training O/P of model \(m\), \(\sum_{\text{train}} \text{claim amount} / \sum_{\text{train}} w\,\mu_m\), applied once to every rate (equivalently, to the tariff base). It balances training totals and is frozen before any test inspection. It is not a burning cost | [Actuarial workflow](../guide/actuarial-workflow.md#portfolio-and-segment-calibration) |
+| Loss ratio | Losses ÷ premium, usually reported losses ÷ earned premium. State the loss basis and the premium level. With LAE included it is the loss and LAE ratio | WM p. 9 |
+| LAE ratio | Loss adjustment expenses ÷ losses. The denominator is losses, not premium | WM p. 9 |
+| Underwriting expense ratio | Underwriting expenses ÷ premium: acquisition-type expenses ÷ written premium, general expenses ÷ earned premium | WM p. 9 |
+| Operating expense ratio (OER) | Underwriting expense ratio + LAE ÷ earned premium | WM p. 10 |
+| Combined ratio | Loss ratio excluding LAE + OER | WM p. 10 |
+| Variable permissible loss ratio (VPLR) | \(1 - V - Q\) | WM p. 139 |
+| Total permissible loss ratio (PLR) | \(1 - F - V - Q\): the share of each premium unit available for losses and LAE | WM p. 139 |
+
+## Terms to qualify
+
+- **"Technical" alone.** CAS gives it no premium meaning, and European accounts
+  use it for technical provisions and the technical account. Use it only for
+  the technical premium, never for the pure premium.
+- **"Commercial" alone.** In CAS usage it means commercial lines. Say
+  "commercial premium" for the premium level.
+- **"Gross" and "net".** Always say "of reinsurance" or "of taxes".
+- **"Burning cost".** Use it only as a synonym of the pure premium.
+- **"Loss ratio".** Never use it for O/P.
+- **"Rate" and "premium".** A rate is per exposure-year; a premium is an amount
+  for a stated period.
+
+## Sources
+
+- **WM**: Werner and Modlin,
+  [*Basic Ratemaking*](https://casact.org/library/studynotes/Werner_Modlin_Ratemaking.pdf),
+  5th edition, Casualty Actuarial Society, 2016.
+- **SoP**: Casualty Actuarial Society,
+  [Statement of Principles Regarding Property and Casualty Insurance Ratemaking](https://www.casact.org/sites/default/files/2021-06/Statement%20of%20Principles%20Regarding%20P%26C%20Casualty%20Insurance%20Ratemaking_2021.pdf),
+  reinstated 2021.
+- **ASOP 29**: Actuarial Standards Board,
+  [Expense Provisions in Property/Casualty Insurance Ratemaking](https://www.actuarialstandardsboard.org/wp-content/uploads/2014/07/asop029_056.pdf).
+- **IA**: Institut des actuaires,
+  [Tarification : prime pure / prime commerciale](https://www.institutdesactuaires.com/global/gene/link.php?news_link=2017114005_2017-03-11-cea-1a-la-tarification-envoi-etudiants.pdf),
+  CEA first-year course, 2017. The course covers life insurance.
 
 [Review the conceptual workflow](../guide/actuarial-workflow.md){ .md-button }
 [See the diagnostics contracts](../guide/diagnostics-visualization.md){ .md-button }

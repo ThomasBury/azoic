@@ -10,7 +10,7 @@
   unrounded annual rates and period costs. Typed export verifies staged prices
   and rejections against the frozen fit. An independent Node verifier checks the
   same agreement cases in Linux CI.
-- Deliver a versioned technical tariff with `TariffPlan`. An `azoic.tariff-plan.1`
+- Deliver a versioned pure-premium tariff with `TariffPlan`. An `azoic.tariff-plan.1`
   file in JSON or YAML holds the business name, version, effective date and line
   of business with the verified tariff and agreement cases. Loading recomputes
   `plan_id` and `tariff_id`, replays the agreement and scores quote batches.
@@ -22,6 +22,10 @@
   loss basis, base rate, numeric coefficients, categorical factors and routing.
 - `load_tariff_json` now recomputes `tariff_id` and rejects mismatched IDs and
   duplicate JSON keys, regardless of filename.
+- The glossary defines the premium ladder (pure, technical and commercial
+  premium) and the standard ratios, with CAS sources. Documentation, CLI help
+  and tariff review text describe Azoic's output as the pure premium, and
+  O/P is distinguished from the loss ratio.
 - The freMTPL2 experiments and reports retain the configured per-claim cap's
   precision, including fractional euros.
 

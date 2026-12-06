@@ -46,7 +46,7 @@ from azoic.workflow import (
 app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Azoic: non-life technical tariff (pure premium) modelling.",
+    help="Azoic: non-life pure-premium tariff modelling.",
 )
 
 
@@ -156,7 +156,7 @@ def report(
     ),
     incumbent: Path | None = typer.Option(None, "--incumbent", help="ID/rate Parquet for review."),
     incumbent_rate: str | None = typer.Option(
-        None, "--incumbent-rate", help="Technical rate column."
+        None, "--incumbent-rate", help="Incumbent pure-premium rate column."
     ),
     selected: str | None = typer.Option(
         None, "--selected", help="Selected file-stem/model or incumbent. Requires --rationale."

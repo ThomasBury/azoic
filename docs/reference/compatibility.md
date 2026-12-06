@@ -223,7 +223,7 @@ revised workbooks add audit columns and export their recorded calibration once.
 Fixed groups use typed scalar records and explicit missing/unseen destinations;
 fixed bins declare interval closure. See the
 [revision recipe](../guide/operations.md#revise-factors-on-a-separate-candidate).
-These are technical tariff edits and development evidence; frozen final evaluation
+These are pure-premium tariff edits and development evidence; frozen final evaluation
 and production refit remain M61 work. Interface/schema changes require a
 minor release under the Azoic policy.
 

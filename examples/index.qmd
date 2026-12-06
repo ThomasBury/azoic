@@ -1,7 +1,9 @@
 # Azoic tutorial series
 
-A **technical tariff** estimates expected claim cost before expenses, commission,
-profit, taxes, and other commercial loadings. For policy $i$:
+A **pure-premium tariff** estimates expected claim cost before expense and
+profit loadings, commercial adjustments, and taxes: the first level of the
+[premium ladder](https://thomasbury.github.io/azoic/reference/glossary/#premium-ladder).
+For policy $i$:
 
 - **exposure** is the insured time at risk and is the modelling weight;
 - **frequency** is expected claims per exposure unit;
@@ -93,8 +95,8 @@ the tutorial sources are committed; fetched data, caches, workbooks, reports,
 MLflow state, and the generated book stay under ignored
 `examples/_artifacts/` and `examples/_book/`.
 
-This is historical capped-layer modelling, not a final commercial price. Large
-losses, claims development, inflation, commercial loadings, and deployment need
+This is historical capped-layer modelling, not a commercial premium. Large
+losses, claims development, inflation, expense and profit loadings, and deployment need
 separate decisions. Once the displayed holdout influences a revision, assess that
 revision on fresh evaluation data; see the
 [operational boundaries](05-reporting-mlops.qmd#operational-boundaries).

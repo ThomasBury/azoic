@@ -231,8 +231,8 @@ Use the original development frame in its saved order. Every run must record
 `spec.id_col`, the same IDs, fingerprint, portfolio basis and training/validation
 membership. Different predictors, fixed mappings and fitted factors are allowed.
 The incumbent table must contain that same ID column and exactly those unique,
-nonmissing IDs, in any order. Supply **technical pure-premium rates per year** on
-the same currency/claim basis, with commercial loadings removed upstream.
+nonmissing IDs, in any order. Supply **pure-premium rates per year** on the same
+currency/claim basis, with expense, profit and commercial loadings removed upstream.
 Missing/duplicate/extra IDs and invalid rates raise before writing a bundle.
 
 ```python
@@ -247,8 +247,8 @@ revised = load_run("revised.pkl")
 report = tariff_review(
     {"fitted": fitted, "recalibrated": recalibrated, "revised": revised},
     df=pd.read_parquet("development.parquet"),
-    incumbent=pd.read_parquet("incumbent.parquet"),  # ID plus technical_rate
-    incumbent_rate="technical_rate",
+    incumbent=pd.read_parquet("incumbent.parquet"),  # ID plus pure_premium_rate
+    incumbent_rate="pure_premium_rate",
     out="tariff-review-01",  # new directory; its parent must exist
     limitations=["Sparse segments remain uncertain; independent final evaluation is pending."],
     segments=["driver_age", "region"],
@@ -271,7 +271,7 @@ The equivalent saved-run command uses each file's unique stem as its alias:
 ```bash
 azoic report --review --run fitted.pkl --run recalibrated.pkl --run revised.pkl \
   --data development.parquet --incumbent incumbent.parquet \
-  --incumbent-rate technical_rate \
+  --incumbent-rate pure_premium_rate \
   --segment driver_age --segment region --out tariff-review-01
 ```
 
@@ -390,7 +390,7 @@ revised_run, revised_models = revise_run(
             "feature": "region",
             "level": "metro",
             "factor": 1.2,
-            "reason": "Approved technical adjustment after segment review",
+            "reason": "Approved adjustment after segment review",
         }
     ],
 )
@@ -752,7 +752,8 @@ though agreement inputs are synthetic.
 
 The receiving engine must implement these mappings and pass the same cases.
 Passing Azoic's Python checks does not establish agreement with an external
-engine. Technical pure premium excludes commercial loadings, taxes and discounts.
+engine. The pure premium excludes expense and profit loadings, commercial
+adjustments and taxes; see the [premium ladder](../reference/glossary.md#premium-ladder).
 Release, deployment, monitoring and rollback ownership remain downstream.
 Performance measurements and observed user handoffs remain M62 work.
 

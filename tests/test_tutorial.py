@@ -652,7 +652,7 @@ assert set(scorecard.index) == {"GBM", "Original GLM", "Adjusted GLM"}
 assert set(path.name for path in output_dir.iterdir()) == {
     "before.xlsx", "after.xlsx", "comparison.csv"
 }
-np.testing.assert_allclose(scorecard["scenario LR"], TARGET_LOSS_RATIO * scorecard["O/P"])
+np.testing.assert_allclose(scorecard["scenario LR"], PERMISSIBLE_LOSS_RATIO * scorecard["O/P"])
 np.testing.assert_allclose(teacher.predict(fit_X) @ train.exposure * teacher_multiplier,
                            train.claim_amount.sum())
 np.testing.assert_allclose(segment_review.exposure.sum(), w.sum())
@@ -661,10 +661,10 @@ for name, prefix in [("Original GLM", "before"), ("Adjusted GLM", "after")]:
     np.testing.assert_allclose(segment_review[f"{prefix} premium EUR"].sum(),
                                scorecard.loc[name, "scenario premium EUR"])
     for label, mask in cohorts.items():
-        technical = comparison_rates[name][mask] @ w[mask]
-        if technical:
+        expected_cost = comparison_rates[name][mask] @ w[mask]
+        if expected_cost:
             np.testing.assert_allclose(segment_review.loc[label, f"{prefix} LR"],
-                TARGET_LOSS_RATIO * claims[mask].sum() / technical)
+                PERMISSIBLE_LOSS_RATIO * claims[mask].sum() / expected_cost)
 np.testing.assert_allclose(structural_raw[cohorts["Remaining portfolio"]],
                            student_raw[cohorts["Remaining portfolio"]])
 assert all(structural.tariff["categorical"]["driver_age"][level] == pooled_factor

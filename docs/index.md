@@ -5,8 +5,8 @@
   <img src="images/azoic-brand-assets/azoic_brand/logo/azoic-horizontal-dark.svg#only-dark" alt="Azoic logo: a red A with a layered sandstone distribution" width="448" height="120">
 </p>
 
-Azoic is a scikit-learn-compatible toolkit for non-life technical tariff and
-pure-premium modelling. It keeps exposure weighting, actuarial diagnostics,
+Azoic is a scikit-learn-compatible toolkit for non-life pure-premium tariff
+modelling. It keeps exposure weighting, actuarial diagnostics,
 reproducible comparisons, and multiplicative tariff export explicit.
 
 !!! note "Documentation version"

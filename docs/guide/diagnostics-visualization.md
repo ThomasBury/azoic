@@ -327,7 +327,7 @@ residuals alongside exposure and claim totals. Those totals help assess
 credibility; a density band or a few large claims alone cannot establish bias.
 
 Measure training O/P for every GLM and GBM rather than assuming balance from
-the model family. Freeze any burn-cost factor on training rows, then label raw
+the model family. Freeze any calibration multiplier on training rows, then label raw
 and adjusted metrics from the same holdout. Positive scaling preserves Gini
 but changes level diagnostics; it need not improve holdout or segment fit.
 The [tutorial](fremtpl2.md) labels adjusted comparison charts and scoring

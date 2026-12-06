@@ -22,11 +22,11 @@ short runnable path, start with the
 | `time_col` | string or null | `null` | Ordered period used by a temporal split |
 | `protected_cols` | list of strings | `[]` | Review-only subgroup columns retained for held-out calibration and excluded from features |
 | `id_col` | string or null | `null` | Unique nonmissing string/integer record ID, excluded from features; recorded in `Run.record_ids` |
-| `excluded_cols` | list of strings | `[]` | Non-feature columns such as incumbent technical rates and partition labels |
+| `excluded_cols` | list of strings | `[]` | Non-feature columns such as incumbent pure-premium rates and partition labels |
 | `exposure_unit` | `year` | `year` | Declared exposure unit; other units require upstream conversion |
 | `currency` | string or null | `null` | Declared currency; no conversion |
 | `observation_period` | string or null | `null` | Declared development observation window |
-| `claim_valuation_basis` | string or null | `null` | Paid/incurred/ultimate basis and valuation date as applicable |
+| `claim_valuation_basis` | string or null | `null` | Paid/incurred/ultimate basis and valuation date as applicable; state whether claim amounts include allocated (ALAE) or unallocated (ULAE) loss adjustment expenses here or in `adjustments` |
 | `adjustments` | list of strings | `[]` | Externally applied caps, inflation or other adjustments; no transformations |
 
 `target`, `exposure`, and every protected-column name must be non-empty.

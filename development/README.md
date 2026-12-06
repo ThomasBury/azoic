@@ -27,7 +27,7 @@ results and the exact next action in the checkpoint, then stop.
   with `score_with_trace`.
 - ☑ [M73 — Compare two saved tariff versions](../docs/guide/operations.md#compare-two-saved-tariff-versions)
   with `compare_versions`.
-- ☐ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
+- ◐ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
   Must pass before the 0.8.0 tag.
 - ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
@@ -225,7 +225,40 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — Premium terms and tariff version plan — 2026-12-06
+## Latest checkpoint — M74 premium and ratio terms — 2026-12-06
+
+Branch `docs/m74-premium-terms` from `main` at `ec11c05`. The approved plan is
+committed alone as `0120fbb`, the base for M74 review. Risk tier: low
+(documentation and help text only), so no frozen acceptance tests were written.
+Host: Claude Opus 5.5 at the session default effort. Reviewer: Codex, read-only,
+medium effort.
+
+The glossary now owns the premium ladder, ratios and terms to qualify. It cites
+Werner & Modlin, the CAS Statement of Principles, ASOP 29 and the Institut des
+actuaires course by page or slide, and reproduces the worked example of 500.
+"Technical tariff", "technical rate" and "technical pure premium" became
+pure-premium wording in project files, help text, generated review text, the
+tariff skill, docs, tutorials and design. The O/P and calibration-multiplier
+rows moved from the modelling table to the ratios table. The incumbent column
+in the docs example is `pure_premium_rate`, and tutorial 10 uses
+`PERMISSIBLE_LOSS_RATIO`. The search also missed a few contradicting phrases,
+which were fixed too: "technical basis" in the review text,
+"target-loss-ratio" in the skill and design, and "commercial premium loading"
+in tutorial 04. The `tests/test_revisions.py` fixture reason stays unchanged.
+No public identifier, CLI option, output column or format changed.
+
+The M74 search prints nothing (exit 1). `uv run azoic --help` exited 0 and shows
+the new tagline. The tutorial, reporting and CLI tests passed (80 tests), including
+the chapter 10 fresh-process test. `just check` passed Ruff, Ty and 1,618 tests,
+with four skips, two expected failures and 94 warnings (275.07 seconds).
+`just docs-build`, `git diff --check` and the local link and anchor check
+passed. IA|BE confirmation remains pending: it needs a member with access to the
+2017 underwriting guidance.
+
+Next, run the independent M74 review on the committed branch, adjudicate its
+findings, then mark M74 ☑.
+
+## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 
 This was a planning session; no product code changed. On `main` at `ec11c05`,
 PR #36 has merged M72 and M73. PyPI's latest release is 0.7.2 and no `v0.8.0`
@@ -243,9 +276,6 @@ All local links and anchors on the three changed development pages resolved.
 whitespace. `just check` passed Ruff, Ty and 1,618 tests, with four skips, two
 expected failures and 94 warnings (268.88 seconds). A dry run of the M74 search
 found 37 matching lines, the baseline M74 must clear.
-
-Next, start M74 by adding the premium ladder, ratios and terms to qualify to
-`docs/reference/glossary.md`.
 
 ## Previous checkpoint — M73 tariff version comparison — 2026-12-05
 

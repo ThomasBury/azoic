@@ -119,7 +119,7 @@ explains the same selection boundary.
 
 Fit the untuned baseline once. Each study then selects on inner validation,
 refits its chosen setting on all outer training rows, and evaluates outer test
-once. Both fits predict **raw rates**, with no burn-cost multiplier applied.
+once. Both fits predict **raw rates**, with no calibration multiplier applied.
 
 ```{python}
 baseline_run = run_experiment(baseline_config)
