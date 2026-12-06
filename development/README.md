@@ -255,8 +255,20 @@ with four skips, two expected failures and 94 warnings (275.07 seconds).
 passed. IA|BE confirmation remains pending: it needs a member with access to the
 2017 underwriting guidance.
 
-Next, run the independent M74 review on the committed branch, adjudicate its
-findings, then mark M74 ☑.
+Review 1 (Codex at `125334a`) reported two major and two minor glossary
+findings. All four were confirmed against the cited pages and fixed:
+
+- the technical premium now grosses up the projected pure premium including LAE;
+- rate × exposure now applies only to levels that scale with exposure;
+- the CAS tax treatment now refers to taxes paid by the insurer;
+- the French column was dropped, because slide 35 has no profit provision.
+
+The last two are deviations from the plan's standard-terms table, which the
+glossary now owns. After the fixes, `just docs-build`, the link check,
+`git diff --check` and the M74 search passed again.
+
+Next, run review 2 on the fix commit, then mark M74 ☑ if no blocking finding
+remains.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 

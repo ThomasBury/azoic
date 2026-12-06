@@ -30,16 +30,19 @@ Azoic estimates the pure premium. The higher levels are defined so that
 documents, reports and receiving systems share one vocabulary; Azoic does not
 compute them.
 
-| Level | Definition | CAS term | French term |
-|---|---|---|---|
-| Pure premium | Expected claim cost per exposure-year on the declared loss basis. State whether claim amounts include allocated (ALAE) or unallocated (ULAE) loss adjustment expenses | Pure premium, also called loss cost or burning cost [WM p. 8] | Prime pure [IA slide 35] |
-| Projected pure premium | The pure premium projected by trend and development to the period in which the rates apply, plus any large-loss loading | Projected pure premium [WM pp. 141–142] | — |
-| Technical premium | \((\text{projected pure premium} + \text{fixed expense per exposure}) / (1 - V - Q)\): the price that covers expected costs | Indicated average rate [WM pp. 141–143]. A rate is "an estimate of the expected value of future costs" [SoP Principle 1; ASOP 29 §2.8] | Prime commerciale when no commercial adjustment applies [IA slide 35] |
-| Commercial premium | The premium charged before taxes and fees: the technical premium after discounts, movement caps, minimum premium and rounding | Premium, "the amount the insured pays" [WM p. 2] | Prime commerciale [IA slide 35] |
-| Total premium payable | Commercial premium plus taxes, levies and policy fees | No separate level: premium taxes, licences and fees are underwriting expenses inside the rate [WM pp. 4–5] | — |
+| Level | Definition | CAS term |
+|---|---|---|
+| Pure premium | Expected claim cost per exposure-year on the declared loss basis. State whether claim amounts include allocated (ALAE) or unallocated (ULAE) loss adjustment expenses | Pure premium, also called loss cost or burning cost [WM p. 8] |
+| Projected pure premium | The pure premium projected by trend and development to the period in which the rates apply, plus any large-loss loading | Projected pure premium [WM pp. 141–142] |
+| Technical premium | \((\text{projected pure premium including LAE} + \text{fixed expense per exposure}) / (1 - V - Q)\): the price that covers expected costs | Indicated average rate [WM pp. 141–143]. A rate is "an estimate of the expected value of future costs" [SoP Principle 1; ASOP 29 §2.8] |
+| Commercial premium | The premium charged before taxes and fees: the technical premium after discounts, movement caps, minimum premium and rounding | Premium, "the amount the insured pays" [WM p. 2] |
+| Total premium payable | Commercial premium plus taxes, levies and policy fees billed to the policyholder | No separate level. Premium taxes, licences and fees paid by the insurer are underwriting expenses inside the rate [WM pp. 4–5] |
 
 In the technical premium:
 
+- the projected pure premium includes all loss adjustment expenses (LAE). If the
+  modelled loss basis excludes ALAE or ULAE, add a provision for them before
+  grossing up [WM p. 142];
 - \(V\) is the share of the charged premium taken by variable expenses the
   insurer bears, such as commission and premium-proportional costs;
 - \(Q\) is the underwriting profit and contingency provision, also a share of
@@ -59,17 +62,23 @@ of 300 including LAE, a fixed expense of 25 per exposure, \(V = 25\%\) and
 by \(1 - V - Q\). Multiplying the costs by \(1 + V + Q\) instead would give
 438.75 and underfund the expenses and profit.
 
-Each level has an annual **rate**, per exposure-year, and a **period
-premium**: the rate times the exposure in years. Azoic's `predicted_rate` is
-the pure-premium rate and `predicted_period_cost` is the expected claim cost for
-the period.
+The pure, projected pure and technical premiums each have an annual **rate**,
+per exposure-year, and a **period premium**: the rate times the exposure in
+years. Azoic's `predicted_rate` is the pure-premium rate and
+`predicted_period_cost` is the expected claim cost for the period. Commercial
+adjustments such as a minimum premium or rounding act on the period premium, so
+the commercial premium is not always the rate times the exposure.
 
-Azoic follows the European presentation and keeps taxes, levies and fees above
-the commercial premium, whereas CAS counts them inside the rate; say which
-convention a document uses. The French chain
-also names an intermediate *prime d'inventaire*, the pure premium plus
-management expenses; acquisition costs then give the *prime commerciale*
-[IA slide 35].
+By Azoic convention, taxes, levies and fees billed to the policyholder sit
+above the commercial premium. CAS instead counts premium taxes and fees paid by
+the insurer as underwriting expenses inside the rate [WM pp. 4–5]. Say which
+convention a document uses.
+
+French usage calls the pure premium the *prime pure*. Adding management
+expenses gives the *prime d'inventaire*, and adding acquisition expenses gives
+the *prime commerciale* [IA slide 35]. That chain has no profit provision or
+commercial adjustment, so neither French name maps exactly onto the technical or
+commercial premium defined here.
 
 Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
 [dataset specification](configuration-cli.md#datasetspec).
