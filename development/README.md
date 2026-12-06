@@ -311,8 +311,23 @@ Review 4 (Codex at `cda5355`) reported two findings that follow from decision
 The 2.8% is now labelled the expected underwriting margin under the example's
 assumptions.
 
-Next, run one confirmatory review. If it is clean, mark M74 ☑; otherwise stop
-and report its findings to the maintainer.
+`just check` at `cda5355` passed Ruff, Ty and 1,618 tests, with four skips, two
+expected failures and 94 warnings (297.44 seconds). The later `902bc2b` changes
+only the glossary and this page; `just docs-build` and the link check passed on
+it.
+
+Review 5 (Codex at `902bc2b`) found no blocking issue and two minor ones, both
+open:
+
+- The glossary says commercial adjustments act on the period premium. M80
+  lets the receiving team declare an annual or period basis. The fix is to say
+  they act on their declared basis and can break proportionality with exposure.
+- The rate definition cites ASOP 29 §2.8 from the 1997 edition. The reviewer
+  says the current edition moved it and points to ASOP 30 §2.11; this is not
+  yet verified.
+
+Next, the maintainer decides whether to accept M74 with these two items
+deferred, or to fix them first.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 
