@@ -27,7 +27,7 @@ results and the exact next action in the checkpoint, then stop.
   with `score_with_trace`.
 - ☑ [M73 — Compare two saved tariff versions](../docs/guide/operations.md#compare-two-saved-tariff-versions)
   with `compare_versions`.
-- ◐ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
+- ☑ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
   Must pass before the 0.8.0 tag.
 - ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
@@ -326,8 +326,27 @@ open:
   says the current edition moved it and points to ASOP 30 §2.11; this is not
   yet verified.
 
-Next, the maintainer decides whether to accept M74 with these two items
-deferred, or to fix them first.
+On PR #37 at `ce8390b`, all nine CI jobs passed and Codex found no major
+issues. CodeRabbit left seven minor findings, all confirmed and fixed. They
+include both review 5 items:
+
+- commercial adjustments act on their declared annual or period basis;
+- the rate definition now cites ASOP 30 §2.11, because the December 2023
+  ASOP 29 no longer defines a rate (checked in both PDFs);
+- the glossary's pure-premium entry now says a frequency–severity model
+  predicts the pure premium as the product of its components.
+
+The plan now links to the glossary instead of keeping a copy that contradicted
+decision 9. It also clarifies three later criteria:
+
+- M75's zero-before rule applies only to the base rate and categorical
+  factors, and numeric coefficients take the ratio exp(after − before);
+- M75's base row is the multiplier applied before term factors;
+- M77's identical-price check excludes revisions with factor replacements,
+  whose factors are relative to the revision's reference.
+
+M74 is complete. Next, after maintainer review and merge of PR #37, start M75.
+Hold the 0.8.0 tag until M75 passes.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 

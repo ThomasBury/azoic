@@ -8,7 +8,7 @@ ratio terms: documentation, reports and new outputs use them as defined here.
 
 | Term | Meaning |
 |---|---|
-| Pure premium | Expected claim amount per unit of exposure -- the rate every Azoic estimator predicts. See the [premium ladder](#premium-ladder) and [Actuarial workflow](../guide/actuarial-workflow.md) |
+| Pure premium | Expected claim amount per unit of exposure -- the rate Azoic's pure-premium models predict. A frequency--severity model predicts it as the product of its frequency and severity components. See the [premium ladder](#premium-ladder) and [Actuarial workflow](../guide/actuarial-workflow.md) |
 | Exposure | How much risk a row represents (for example policy-years); carried inside `X` and used as `sample_weight`, never as a feature |
 | Tweedie deviance | Exposure-weighted mean deviance at power \(p\); experiment `deviance_test` fixes \(p = 1.5\) |
 | \(D^2\) | \(1 - \text{candidate deviance} / \text{null deviance}\); comparable only within a common response family |
@@ -34,7 +34,7 @@ compute them.
 |---|---|---|
 | Pure premium | Expected claim cost per exposure-year on the declared loss basis. State whether claim amounts include allocated (ALAE) or unallocated (ULAE) loss adjustment expenses | Pure premium, also called loss cost or burning cost [WM p. 8] |
 | Projected pure premium | The pure premium projected by trend and development to the period in which the rates apply, plus any large-loss loading | Projected pure premium [WM pp. 141–142] |
-| Technical premium | \((\text{projected pure premium including LAE} + \text{fixed expense per exposure}) / (1 - V - Q)\): the price that covers expected costs | Indicated average rate [WM pp. 141–143]. A rate is "an estimate of the expected value of future costs" [SoP Principle 1; ASOP 29 §2.8] |
+| Technical premium | \((\text{projected pure premium including LAE} + \text{fixed expense per exposure}) / (1 - V - Q)\): the price that covers expected costs | Indicated average rate [WM pp. 141–143]. A rate is "an estimate of the expected value of future costs" [SoP Principle 1; ASOP 30 §2.11] |
 | Commercial premium | The premium charged before taxes and fees: the technical premium after discounts, movement caps, minimum premium and rounding | Premium, "the amount the insured pays" [WM p. 2] |
 | Total premium payable | Commercial premium plus taxes, levies and policy fees billed to the policyholder | No separate level. Premium taxes, licences and fees paid by the insurer are underwriting expenses inside the rate [WM pp. 4–5] |
 
@@ -72,9 +72,11 @@ instead of 10%.
 The pure, projected pure and technical premiums each have an annual **rate**,
 per exposure-year, and a **period premium**: the rate times the exposure in
 years. Azoic's `predicted_rate` is the pure-premium rate and
-`predicted_period_cost` is the expected claim cost for the period. Commercial
-adjustments such as a minimum premium or rounding act on the period premium, so
-the commercial premium is not always the rate times the exposure.
+`predicted_period_cost` is the expected claim cost for the period. Each
+commercial adjustment acts on its declared basis, annual rate or period amount,
+so the commercial premium is not always the rate times the exposure. For a
+half-year quote at 100.51 a year, rounding the annual rate to whole units gives
+\(101 \times 0.5 = 50.50\), whereas rounding the period amount gives 50.
 
 By Azoic convention, taxes, levies and fees billed to the policyholder sit
 above the commercial premium. CAS instead counts premium taxes and fees paid by
@@ -140,8 +142,9 @@ follows one.
 - **SoP**: Casualty Actuarial Society,
   [Statement of Principles Regarding Property and Casualty Insurance Ratemaking](https://www.casact.org/sites/default/files/2021-06/Statement%20of%20Principles%20Regarding%20P%26C%20Casualty%20Insurance%20Ratemaking_2021.pdf),
   reinstated 2021.
-- **ASOP 29**: Actuarial Standards Board,
-  [Expense Provisions in Property/Casualty Insurance Ratemaking](https://www.actuarialstandardsboard.org/wp-content/uploads/2014/07/asop029_056.pdf).
+- **ASOP 30**: Actuarial Standards Board,
+  [Treatment of Profit and Contingency Provisions and the Cost of Capital in Property/Casualty Insurance Ratemaking](https://www.actuarialstandardsboard.org/wp-content/uploads/2014/02/asop030_148.pdf),
+  1997. The December 2023 revision of ASOP 29 no longer defines a rate.
 - **IA**: Institut des actuaires,
   [Tarification : prime pure / prime commerciale](https://www.institutdesactuaires.com/global/gene/link.php?news_link=2017114005_2017-03-11-cea-1a-la-tarification-envoi-etudiants.pdf),
   CEA first-year course, 2017. The course covers life insurance.

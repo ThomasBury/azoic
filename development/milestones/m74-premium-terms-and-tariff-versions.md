@@ -124,69 +124,18 @@ Later decisions, recorded on 2026-12-06 during M74:
 
 ## Standard terms
 
-M74 publishes these terms in the [glossary](../../docs/reference/glossary.md),
-which then owns them. Cite the source and page for every definition.
+M74 published the standard terms in the glossary, which owns them: the
+[premium ladder](../../docs/reference/glossary.md#premium-ladder), the
+[ratios](../../docs/reference/glossary.md#ratios) and the
+[terms to qualify](../../docs/reference/glossary.md#terms-to-qualify). The
+ladder runs from the pure premium through the projected pure premium and the
+technical premium to the commercial premium and the total premium payable.
+Change those definitions in the glossary, not here.
 
-### Premium ladder
+M76 adds one ratio to the glossary. The **premium change** is Σ after ÷
+Σ before − 1, at a stated premium level, on quotes priced by both versions.
 
-| Level | Definition | CAS equivalent | French tradition |
-| --- | --- | --- | --- |
-| Pure premium | Expected claim cost per exposure-year on the declared loss basis; state whether ALAE or ULAE is included | Pure premium, also called loss cost or burning cost (Werner & Modlin p. 8) | Prime pure |
-| Projected pure premium | Pure premium brought to the effective period by trend and development, plus any large-loss loading | Projected pure premium (Werner & Modlin ch. 8) | — |
-| Technical premium | (projected pure premium + fixed expense per exposure) ÷ (1 − V − Q); the cost-based price | Indicated average rate. A "rate" is "an estimate of the expected value of future costs" (Statement of Principles 1–2; ASOP 29 §2.8) | Prime commerciale when no commercial adjustment applies; prime d'inventaire is pure premium plus management expenses |
-| Commercial premium | Premium charged before taxes and fees: the technical premium after discounts, movement caps, minimum premium and rounding | Premium, "the amount the insured pays" (Werner & Modlin p. 2), which includes premium taxes | Prime commerciale |
-| Total premium payable | Commercial premium plus taxes, levies and policy fees; outside Azoic | — | Not verified |
-
-In this notation:
-
-- V is the share of the charged premium taken by variable expenses the
-  insurer bears, such as commission and premium-proportional costs.
-- Q is the underwriting profit and contingency provision.
-- F is the fixed expense ratio. "Fixed expense per exposure" is the amount
-  that ratio represents per exposure-year.
-
-The Werner & Modlin worked example is (300 + 25) ÷ (1 − 0.25 − 0.10) = 500.
-
-Each level has an annual **rate**, per exposure-year, and a **period premium**,
-which is the rate times exposure years. Azoic's current outputs,
-`predicted_rate` and `predicted_period_cost`, are the pure-premium rate and the
-expected claim cost for the period.
-
-### Ratios
-
-| Ratio | Definition and denominator | Notes |
-| --- | --- | --- |
-| Frequency | Claim count ÷ earned exposure | Werner & Modlin p. 7 |
-| Severity | Losses ÷ claim count | Werner & Modlin p. 7 |
-| Pure premium | Losses ÷ exposure = frequency × severity | Werner & Modlin p. 8 |
-| O/P | Observed claims ÷ predicted pure-premium cost on the same rows | A calibration check, not a loss ratio |
-| Calibration multiplier | Training O/P, applied once to the base | Replaces "burn-cost factor" |
-| Loss ratio | Losses ÷ premium, usually reported losses ÷ earned premium; state the loss basis and premium level | Called the "loss and LAE ratio" when LAE is included (p. 9) |
-| LAE ratio | LAE ÷ losses | The denominator is losses, not premium (p. 9) |
-| Underwriting expense ratio | Underwriting expenses ÷ premium: acquisition-type expenses ÷ written premium, general expenses ÷ earned premium | p. 9 |
-| OER | Underwriting expense ratio + LAE ÷ earned premium | Operating expense ratio (p. 10) |
-| Combined ratio | Loss ratio excluding LAE + OER | p. 10 |
-| VPLR | 1 − V − Q | Variable permissible loss ratio (p. 139) |
-| PLR | 1 − F − V − Q | Total permissible loss ratio; the tutorial's 70% assumption (p. 139) |
-| Premium change | Σ after ÷ Σ before − 1, at a stated premium level, on quotes priced by both versions | Defined by M76 |
-
-### Terms to qualify
-
-- **"Technical" alone.** CAS gives it no premium meaning. European accounts use
-  it for technical provisions and the technical account. Never use it for the
-  pure premium.
-- **"Commercial" alone.** In CAS usage it means commercial lines.
-- **"Gross" and "net".** Always say "of reinsurance" or "of taxes".
-- **"Burning cost".** Use it only for the pure premium.
-- **"Loss ratio".** Never use it for O/P.
-- **"Rate" and "premium".** A rate is per exposure-year; a premium is an amount.
-
-**IA|BE status.** The public IA|BE material read on 2026-12-06 defines none of
-these terms: the homepage, the publications page, and the 2021 syllabus aligned
-with the 2019 AAE Core Syllabus. The members-only guidance "Assessment of
-Profitability and Underwriting" (2017) was not read. Confirm with an IA|BE
-member before citing IA|BE. The French chain comes from the Institut des
-actuaires CEA course, not from IA|BE.
+IA|BE confirmation is not required (decision 8).
 
 ## Scheduled milestones
 
@@ -255,8 +204,10 @@ Before the 0.8.0 tag. Keep the format names `azoic.tariff.1` and
    - exp(after − before) for numeric log coefficients, computed in log space,
      which gives the per-unit factor ratio.
 
-   The ratio is `null` for added or removed rows, when before is zero, and
-   when the result is not finite. `status` is unchanged.
+   The ratio is `null` for added or removed rows and when the result is not
+   finite. For the base rate and categorical factors it is also `null` when
+   before is zero. Numeric log coefficients always use exp(after − before),
+   including when before is zero. `status` is unchanged.
 2. Add a required typed `reference` label to each categorical term. It is the
    base level that the base rate refers to for that feature. Validation
    requires it to match one of the term's levels by type and value.
@@ -271,8 +222,10 @@ Before the 0.8.0 tag. Keep the format names `azoic.tariff.1` and
    side.
 4. Update the comparison section of the operations guide, the `compare_versions`
    contract in `development/design.md` and the unreleased changelog entry.
-   State that the base row is the rate at the base levels with every numeric
-   input at zero, and point to M76 for premium effects.
+   State that the base row is the multiplier applied before term factors. It
+   equals the rate at the base levels with every numeric input at zero only
+   while the base levels' factors are 1, which a revision can change. Point to
+   M76 for premium effects.
 
 Do not re-align factors to a common base level inside the diff. Revisions may
 legitimately change the base level's own factor (see the revision guide), and
@@ -281,8 +234,9 @@ re-alignment would hide that change inside the other levels.
 **Done when:**
 
 - Ratios: 0.5→0.6 gives 1.2 and 2.0→2.1 gives 1.05. A numeric log coefficient
-  moving from 0.01 to 0.02 gives exp(0.01). A zero base, added and removed
-  rows, and an overflowing difference give `null`. The result serializes with
+  moving from 0.01 to 0.02 gives exp(0.01), and one moving from 0 to 0.01 also
+  gives exp(0.01). A zero base rate, added and removed rows, and an
+  overflowing difference give `null`. The result serializes with
   `json.dumps(..., allow_nan=False)`.
 - Rebasing: a hand-built pair of plans with identical prices and different
   base levels scores identically on its agreement cases (`rtol=1e-12`,
@@ -354,8 +308,11 @@ After the 0.8.0 tag; the change is additive. Depends on M75.
 
 **Done when:**
 
-- For every path, prices are identical across base-level choices at
-  `rtol=1e-12`, `atol=0`, including in the Node reader.
+- For every export path, and for revisions without factor replacements,
+  prices are identical across base-level choices at `rtol=1e-12`, `atol=0`,
+  including in the Node reader. A replacement factor is relative to the
+  revision's own reference, which the revision evidence records. A test shows
+  that the same replacement under two references gives different prices.
 - In one bundle, the JSON `reference` equals the workbook `reference_level`.
 - `1`, `"1"` and `True` are rejected before anything is written when they do
   not match the level's type.
@@ -371,8 +328,8 @@ Design record only; no code. **Trigger:** a named pricing team or receiving
 engine asks Azoic for technical or commercial premiums and supplies its loading
 basis.
 
-**Deliverable:** a section in `development/design.md`, using the premium ladder
-above, that covers:
+**Deliverable:** a section in `development/design.md`, using the glossary's
+[premium ladder](../../docs/reference/glossary.md#premium-ladder), that covers:
 
 - which stages Azoic produces;
 - the step catalogue and the units of each step;
@@ -475,7 +432,10 @@ inputs and overlaps. Requires M76's per-quote outcomes.
   pp. 141–143 (pure premium method and worked example).
 - Actuarial Standards Board,
   [ASOP No. 29](https://www.actuarialstandardsboard.org/wp-content/uploads/2014/07/asop029_056.pdf),
-  §2.7 premium-related expenses and §2.8 rate.
+  1997 edition, §2.7 premium-related expenses and §2.8 rate. The December 2023
+  revision no longer defines a rate, so the glossary cites
+  [ASOP No. 30](https://www.actuarialstandardsboard.org/wp-content/uploads/2014/02/asop030_148.pdf)
+  §2.11 instead.
 - Institut des actuaires,
   [Tarification : prime pure / prime commerciale](https://www.institutdesactuaires.com/global/gene/link.php?news_link=2017114005_2017-03-11-cea-1a-la-tarification-envoi-etudiants.pdf),
   CEA first year, 2017. It is a life-insurance course.
