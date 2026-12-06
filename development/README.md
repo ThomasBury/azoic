@@ -29,7 +29,7 @@ results and the exact next action in the checkpoint, then stop.
   with `compare_versions`.
 - ☑ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
   Must pass before the 0.8.0 tag.
-- ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
+- ◐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75.
@@ -225,7 +225,23 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M74 premium and ratio terms — 2026-12-06
+## Latest checkpoint — M75 version ratios and base levels — 2026-12-06
+
+In progress on branch `feat/m75-version-ratios` from `main` at `d6644fe`, where
+PR #37 merged M74. The maintainer set the risk tier to medium (plan decision
+10): Codex writes the frozen acceptance tests and reviews at high effort, with
+no plan challenge. The maintainer authorized opening a PR once the gate passes;
+merging, tagging and publication still need separate authorization.
+
+The plan now pins four interface details the frozen tests need: where
+`reference` sits, `ratio` replacing `difference`, the shape of `references`,
+and `ValueError` for an invalid reference. They follow the existing formats
+and need maintainer review in the PR.
+
+Next: commit this start record as the base, have Codex write the acceptance
+tests from the plan and public interface, and confirm that they fail on the base.
+
+## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 
 Branch `docs/m74-premium-terms` from `main` at `ec11c05`. The approved plan is
 committed alone as `0120fbb`, the base for M74 review. Risk tier: low

@@ -122,6 +122,11 @@ Later decisions, recorded on 2026-12-06 during M74:
 9. \(V\) and \(Q\) are shares of the technical premium. Commercial
    adjustments change the margin actually earned.
 
+Recorded on 2026-12-06 before M75 started:
+
+10. M75 is medium risk. Codex writes its frozen acceptance tests and reviews
+    at high effort; there is no plan challenge.
+
 ## Standard terms
 
 M74 published the standard terms in the glossary, which owns them: the
@@ -226,6 +231,19 @@ Before the 0.8.0 tag. Keep the format names `azoic.tariff.1` and
    equals the rate at the base levels with every numeric input at zero only
    while the base levels' factors are 1, which a revision can change. Point to
    M76 for premium effects.
+
+Interface details, following the existing formats:
+
+- `reference` sits on each categorical term beside `feature` and `levels`. It
+  is a typed label in the same `{"type", "value"}` form as a level.
+- `base_rate` and each `terms` row keep `before`, `after` and `status`, and
+  carry `ratio` in place of `difference`.
+- `references` is a top-level key of the comparison, sorted by feature like
+  `routing`. `before` and `after` are typed labels, or `null` on a side where
+  the feature has no categorical term. `changed` is true when the typed labels
+  differ.
+- An invalid reference makes `load_tariff_json` and `TariffPlan.load` raise
+  `ValueError`, like any other invalid document.
 
 Do not re-align factors to a common base level inside the diff. Revisions may
 legitimately change the base level's own factor (see the revision guide), and
