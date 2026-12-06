@@ -43,10 +43,10 @@ In the technical premium:
 - the projected pure premium includes all loss adjustment expenses (LAE). If the
   modelled loss basis excludes ALAE or ULAE, add a provision for them before
   grossing up [WM p. 142];
-- \(V\) is the share of the charged premium taken by variable expenses the
+- \(V\) is the share of the technical premium taken by variable expenses the
   insurer bears, such as commission and premium-proportional costs;
 - \(Q\) is the underwriting profit and contingency provision, also a share of
-  the charged premium;
+  the technical premium;
 - the fixed expense per exposure is the amount per exposure-year represented by
   the fixed expense ratio \(F\) [WM p. 131].
 
@@ -58,9 +58,14 @@ of 300 including LAE, a fixed expense of 25 per exposure, \(V = 25\%\) and
 \text{technical premium} = \frac{300 + 25}{1 - 0.25 - 0.10} = \frac{325}{0.65} = 500.
 \]
 
-\(V\) and \(Q\) are shares of the premium, not of cost, so the costs are divided
+\(V\) and \(Q\) are shares of the technical premium, not of cost, so the costs are divided
 by \(1 - V - Q\). Multiplying the costs by \(1 + V + Q\) instead would give
 438.75 and underfund the expenses and profit.
+
+Discounts and other commercial adjustments change the margin actually earned.
+A 10% discount on the example charges 450. If variable expenses stay at 25% of
+the premium charged, the margin falls to \(450 - 112.50 - 325 = 12.50\), about
+2.8% of the premium instead of 10%.
 
 The pure, projected pure and technical premiums each have an annual **rate**,
 per exposure-year, and a **period premium**: the rate times the exposure in
@@ -80,6 +85,13 @@ the *prime commerciale* [IA slide 35]. That chain has no profit provision or
 commercial adjustment, so neither French name maps exactly onto the technical or
 commercial premium defined here.
 
+**For Belgian actuaries.** No public IA|BE definition of these terms was found,
+so the glossary follows the CAS sources above. Compare them with the
+French chain above, the [IA|BE publications](https://www.iabe.be/expert-groups/output),
+including the members-only guidance on profitability and underwriting (2017),
+and the references in the [IA|BE syllabus](https://www.iabe.be/trainings/iabe-syllabus-for-actuarial-training).
+Where a document follows another convention, say which one.
+
 Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
 [dataset specification](configuration-cli.md#datasetspec).
 
@@ -90,7 +102,7 @@ Declare the loss basis with `claim_valuation_basis` and `adjustments` in the
 | Frequency | Claim count ÷ earned exposure | WM p. 7 |
 | Severity | Losses ÷ claim count | WM p. 7 |
 | Pure premium | Losses ÷ exposure = frequency × severity | WM p. 8 |
-| O/P | Observed claim amount ÷ predicted pure-premium cost on the same rows, \(\sum_i \text{claim amount}_i / \sum_i \text{exposure}_i\,\widehat{\text{pure premium}}_i\). Near 1 is necessary, not sufficient. A calibration check of the model, not a loss ratio: no premium enters it | [Actuarial workflow](../guide/actuarial-workflow.md#portfolio-and-segment-calibration) |
+| O/P | Observed claim amount ÷ predicted pure-premium cost on the same rows, \(\sum_i \text{claim amount}_i / \sum_i \text{exposure}_i\,\widehat{\text{pure premium}}_i\). Near 1 is necessary, not sufficient. A calibration check of the model, not a loss ratio: O/P divides by the model's predicted claim cost, whereas a loss ratio divides by earned premium | [Actuarial workflow](../guide/actuarial-workflow.md#portfolio-and-segment-calibration) |
 | Calibration multiplier \(c_m\) | Training O/P of model \(m\), \(\sum_{\text{train}} \text{claim amount} / \sum_{\text{train}} w\,\mu_m\), applied once to every rate (equivalently, to the tariff base). It balances training totals and is frozen before any test inspection. It is not a burning cost | [Actuarial workflow](../guide/actuarial-workflow.md#portfolio-and-segment-calibration) |
 | Loss ratio | Losses ÷ premium, usually reported losses ÷ earned premium. State the loss basis and the premium level. With LAE included it is the loss and LAE ratio | WM p. 9 |
 | LAE ratio | Loss adjustment expenses ÷ losses. The denominator is losses, not premium | WM p. 9 |
@@ -131,6 +143,10 @@ follows one.
 - **IA**: Institut des actuaires,
   [Tarification : prime pure / prime commerciale](https://www.institutdesactuaires.com/global/gene/link.php?news_link=2017114005_2017-03-11-cea-1a-la-tarification-envoi-etudiants.pdf),
   CEA first-year course, 2017. The course covers life insurance.
+- **IA|BE**: Institute of Actuaries in Belgium,
+  [publications](https://www.iabe.be/expert-groups/output) and
+  [syllabus for actuarial training](https://www.iabe.be/trainings/iabe-syllabus-for-actuarial-training),
+  2021.
 
 [Review the conceptual workflow](../guide/actuarial-workflow.md){ .md-button }
 [See the diagnostics contracts](../guide/diagnostics-visualization.md){ .md-button }

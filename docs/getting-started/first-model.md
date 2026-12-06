@@ -143,7 +143,7 @@ Real work needs a separate final-test portfolio reserved before model selection.
 | Output | Question it answers | How to read it |
 | --- | --- | --- |
 | Validation Gini | Does the model rank risk? | Higher indicates better concentration on these rows; it does not establish calibration. |
-| Validation O/P | Is the overall rate level right? | Observed claims divided by predicted claims: 1 is balance; 1.24 means claims were about 24% above predictions. It is not a loss ratio, because no premium enters it. |
+| Validation O/P | Is the overall rate level right? | Observed claims divided by predicted claims: 1 is balance; 1.24 means claims were about 24% above predictions. It is not a loss ratio: O/P divides by the model's predicted claim cost, whereas a loss ratio divides by earned premium. |
 | Validation deviance | How well do the predicted rates fit? | Lower is better on the same observations, exposure weights and power (here 1.5). |
 | Calibration table/chart | Where does the rate level miss? | Inspect risk groups, their exposure and distance from observed rates, even when total O/P is near 1. |
 

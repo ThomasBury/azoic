@@ -113,6 +113,15 @@ checkpoint before the affected milestone starts.
 6. Keep glum's first category level as the default base level. Add an
    explicit choice and an optional most-exposed helper.
 
+Later decisions, recorded on 2026-12-06 during M74:
+
+7. M74 is low risk, so it needs no frozen acceptance tests.
+8. IA|BE confirmation is not required. The glossary carries a note for Belgian
+   actuaries that links to the IA|BE publications and syllabus for alternative
+   definitions.
+9. \(V\) and \(Q\) are shares of the technical premium. Commercial
+   adjustments change the margin actually earned.
+
 ## Standard terms
 
 M74 publishes these terms in the [glossary](../../docs/reference/glossary.md),

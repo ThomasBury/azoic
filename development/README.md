@@ -290,16 +290,23 @@ not yet fixed:
   denominator is the predicted pure-premium cost. Name the two denominators
   instead: predicted claim cost for O/P, earned premium for the loss ratio.
 
-Escalated after two corrective cycles. M74 stays ◐. Every other completion
-check passes.
+After escalation, the maintainer decided on 2026-12-06:
 
-Next, the maintainer decides whether to:
+- \(V\) and \(Q\) are shares of the technical premium;
+- adopt the O/P wording;
+- M74 is low risk;
+- IA|BE confirmation is not required.
 
-- define \(V\) and \(Q\) as shares of the technical premium, noting that
-  commercial adjustments change the achieved margins;
-- apply the O/P wording fix.
+These are recorded as plan decisions 7–9. The glossary now defines \(V\) and
+\(Q\) on the technical premium. It shows that a 10% discount on the example cuts
+the margin to about 2.8%. O/P and the loss ratio are distinguished by their
+denominators in the glossary, the first-model guide and the actuarial-workflow
+guide. A note for Belgian actuaries links to the IA|BE publications and
+syllabus. `just docs-build`, the link check, `git diff --check` and the M74
+search passed.
 
-A final review follows before M74 is marked ☑.
+Next, run the final review and the full checks, then mark M74 ☑ if no
+blocking finding remains.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 

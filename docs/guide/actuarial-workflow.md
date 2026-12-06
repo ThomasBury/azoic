@@ -186,8 +186,8 @@ The observed/predicted ratio is
 
 An O/P ratio near 1 is necessary, not sufficient. Opposing segment biases can
 cancel at portfolio level, so inspect calibration and one-way tables as well.
-O/P compares claims with the model's own pure-premium predictions. It is not a
-loss ratio, which divides losses by a premium (see the
+O/P divides claims by the model's predicted claim cost. It is not a loss ratio,
+which divides losses by earned premium (see the
 [glossary ratios](../reference/glossary.md#ratios)).
 
 Measure training O/P for **every** GLM and GBM candidate. Poisson, Gamma, and
