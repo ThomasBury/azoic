@@ -279,8 +279,27 @@ The EU accounting claim about "technical" was removed, because EUR-Lex could
 not be fetched to verify it. The chapter 10 test, `just docs-build`, the link
 check, `git diff --check` and the M74 search passed after the fixes.
 
-Next, run review 3. If it raises new blocking findings, stop and escalate to
-the maintainer instead of starting a third corrective cycle.
+Review 3 (Codex at `cbcb673`) reported two new findings. Both are confirmed and
+not yet fixed:
+
+- **Major.** The glossary defines \(V\) and \(Q\) as shares of the *charged*
+  premium, which the ladder calls the commercial premium. Werner & Modlin
+  (pp. 142–143) apply them to the indicated premium, which is the technical
+  premium. A 10% discount on the example of 500 leaves a 2.8% margin, not 10%.
+- **Minor.** "No premium enters" O/P contradicts the ladder, because its
+  denominator is the predicted pure-premium cost. Name the two denominators
+  instead: predicted claim cost for O/P, earned premium for the loss ratio.
+
+Escalated after two corrective cycles. M74 stays ◐. Every other completion
+check passes.
+
+Next, the maintainer decides whether to:
+
+- define \(V\) and \(Q\) as shares of the technical premium, noting that
+  commercial adjustments change the achieved margins;
+- apply the O/P wording fix.
+
+A final review follows before M74 is marked ☑.
 
 ## Previous checkpoint — Premium terms and tariff version plan — 2026-12-06
 
