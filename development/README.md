@@ -27,6 +27,30 @@ results and the exact next action in the checkpoint, then stop.
   with `score_with_trace`.
 - ☑ [M73 — Compare two saved tariff versions](../docs/guide/operations.md#compare-two-saved-tariff-versions)
   with `compare_versions`.
+- ☐ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
+  Must pass before the 0.8.0 tag.
+- ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
+  Must pass before the 0.8.0 tag; changes unreleased formats.
+- ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
+  Requires M75.
+- ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
+  Requires M75.
+
+Hold the 0.8.0 tag until M74 and M75 pass. Tagging and publication still require
+explicit maintainer authorization.
+
+**Gated work.** Do not start these milestones until their trigger is recorded
+here. Finishing an earlier milestone is never a trigger.
+
+- ⏸ [M78 — Decide the pricing-chain scope](milestones/m74-premium-terms-and-tariff-versions.md#m78-decide-the-pricing-chain-scope):
+  a named pricing team or receiving engine asks for technical or commercial
+  premiums and supplies its loading basis.
+- ⏸ [M79 — Load the pure premium to the technical premium](milestones/m74-premium-terms-and-tariff-versions.md#m79-load-the-pure-premium-to-the-technical-premium):
+  M78 accepted and expected outputs supplied.
+- ⏸ [M80 — Apply commercial adjustments](milestones/m74-premium-terms-and-tariff-versions.md#m80-apply-commercial-adjustments):
+  a receiving team's written specification; requires M79.
+- ⏸ [M81 — Separate eligibility and decline rules](milestones/m74-premium-terms-and-tariff-versions.md#m81-separate-eligibility-and-decline-rules):
+  the M71 eligibility condition; requires M76.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -201,7 +225,29 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M73 tariff version comparison — 2026-12-05
+## Latest checkpoint — Premium terms and tariff version plan — 2026-12-06
+
+This was a planning session; no product code changed. On `main` at `ec11c05`,
+PR #36 has merged M72 and M73. PyPI's latest release is 0.7.2 and no `v0.8.0`
+tag exists, so both tariff formats and `compare_versions` are still unreleased.
+
+[The M74–M81 plan](milestones/m74-premium-terms-and-tariff-versions.md) records
+the diagnosis, the decisions accepted on 2026-12-06 and standard premium terms
+taken from the CAS Statement of Principles, Werner & Modlin and ASOP 29. It
+also defines four scheduled milestones and four gated ones, each with its
+completion checks. No public IA|BE definition was found. Confirming IA|BE
+alignment needs a member with access to the 2017 underwriting guidance.
+
+All local links and anchors on the three changed development pages resolved.
+`just docs-build` and `git diff --check` passed. The new page has no trailing
+whitespace. `just check` passed Ruff, Ty and 1,618 tests, with four skips, two
+expected failures and 94 warnings (268.88 seconds). A dry run of the M74 search
+found 37 matching lines, the baseline M74 must clear.
+
+Next, start M74 by adding the premium ladder, ratios and terms to qualify to
+`docs/reference/glossary.md`.
+
+## Previous checkpoint — M73 tariff version comparison — 2026-12-05
 
 Started after the M72 handoff. The working tree includes the validated M72
 changes on the reviewed M71 merge at `d780ffdcb00cf86c6b473c1ac01d063fb32f2c7f`.

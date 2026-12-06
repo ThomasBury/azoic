@@ -263,6 +263,10 @@ These are constraints, not scheduled milestones. Reconsider only with concrete n
   measured native lookup optimization adds neither caches nor new fitted state.
 - Defer a graphical workbench, generic deployment system, new model families,
   standalone workbook scorer and distributed execution.
+- Pricing beyond the pure premium (technical premium, commercial adjustments)
+  and eligibility rules: a receiving team's loading basis or rule with expected
+  outcomes, under the [gated milestones](milestones/m74-premium-terms-and-tariff-versions.md#gated-milestones).
+  Taxes, fees and rate optimisation stay downstream.
 
 Earlier cuts remain deliberate:
 
