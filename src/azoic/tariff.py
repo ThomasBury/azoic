@@ -171,6 +171,7 @@ class _LevelFactor(_StrictJSON):
 
 class _CategoricalTerm(_StrictJSON):
     feature: str
+    reference: _Label
     levels: Annotated[list[_LevelFactor], Field(min_length=1)]
 
 
@@ -1615,6 +1616,8 @@ class TariffScorer:
             name, factors = term.feature, self._categorical[term.feature]
             if len(factors) != len(term.levels):
                 raise ValueError(f"categorical term {name!r} has duplicate typed levels")
+            if _category_key(_label_value(term.reference)) not in factors:
+                raise ValueError(f"categorical term {name!r} reference must be one of its levels")
             if name in destinations:
                 if destinations[name] - factors.keys():
                     raise ValueError(
@@ -1953,17 +1956,26 @@ def _tariff_terms(tariff: _TariffJSON) -> dict[_TariffTermKey, float]:
     return terms
 
 
-def _compare_tariff_values(before: float | None, after: float | None) -> dict[str, Any]:
-    difference = None
+def _compare_tariff_values(
+    before: float | None, after: float | None, *, log_scale: bool = False
+) -> dict[str, Any]:
+    ratio = None
     if before is None:
         status = "added"
     elif after is None:
         status = "removed"
     else:
-        change = after - before
-        difference = change if isfinite(change) else None
         status = "unchanged" if before == after else "changed"
-    return {"before": before, "after": after, "difference": difference, "status": status}
+        try:
+            ratio = exp(after - before) if log_scale else after / before
+        except (OverflowError, ZeroDivisionError):
+            ratio = None
+        # Only a base rate that falls to zero has a true ratio of zero; other zeros underflowed.
+        if ratio is not None and (
+            not isfinite(ratio) or (ratio == 0 and (log_scale or after != 0))
+        ):
+            ratio = None
+    return {"before": before, "after": after, "ratio": ratio, "status": status}
 
 
 def _tariff_routes(tariff: _TariffJSON) -> dict[str, list[dict[str, Any]]]:
@@ -2110,8 +2122,11 @@ class TariffPlan:
         """Compare stored tariff values and routing with this plan as the before version.
 
         The JSON-compatible result includes metadata for both plans, the base
-        rate, term differences, and ordered routing for every transformed feature.
-        Use :meth:`score` on both plans to measure the price difference for quotes.
+        rate, each categorical feature's base level, the terms, and ordered
+        routing for every transformed feature. ``ratio`` is the multiplicative
+        effect of a change on price: after over before for the base rate and
+        categorical factors, and ``exp(after - before)`` for numeric log
+        coefficients. Use :meth:`score` on both plans to measure quote prices.
         """
         before, after = self._document.tariff, other._document.tariff
         before_terms, after_terms = _tariff_terms(before), _tariff_terms(after)
@@ -2124,7 +2139,23 @@ class TariffPlan:
                     "kind": kind,
                     "input_kind": input_kind,
                     "level": _label_json(level) if tag else None,
-                    **_compare_tariff_values(before_terms.get(key), after_terms.get(key)),
+                    **_compare_tariff_values(
+                        before_terms.get(key), after_terms.get(key), log_scale=kind == "numeric"
+                    ),
+                }
+            )
+
+        before_references = {term.feature: term.reference for term in before.categorical_terms}
+        after_references = {term.feature: term.reference for term in after.categorical_terms}
+        references = []
+        for feature in sorted(before_references.keys() | after_references.keys()):
+            old, new = before_references.get(feature), after_references.get(feature)
+            references.append(
+                {
+                    "feature": feature,
+                    "before": None if old is None else old.model_dump(mode="json"),
+                    "after": None if new is None else new.model_dump(mode="json"),
+                    "changed": old != new,
                 }
             )
 
@@ -2147,6 +2178,7 @@ class TariffPlan:
             "after": _tariff_plan_metadata(other._document),
             "loss_basis_changed": before.loss_basis != after.loss_basis,
             "base_rate": _compare_tariff_values(before.base_rate, after.base_rate),
+            "references": references,
             "terms": terms,
             "routing": routing,
         }
@@ -2242,6 +2274,7 @@ def export_tariff_json(
         "categorical_terms": [
             {
                 "feature": feature,
+                "reference": _label_json(tariff["reference"][feature]),
                 "levels": [
                     {"level": _label_json(level), "factor": factor}
                     for level, factor in levels.items()

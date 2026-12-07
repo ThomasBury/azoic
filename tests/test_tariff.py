@@ -506,6 +506,7 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
     predictor = {"name": "age", "input_kind": "numeric", "unit": "years"}
     term = {
         "feature": "age",
+        "reference": usual,
         "levels": [{"level": usual, "factor": 1.0}, {"level": special, "factor": 2.0}],
     }
 
@@ -579,6 +580,14 @@ def test_typed_tariff_loader_checks_schema_and_routing_invariants(tmp_path):
             "duplicate typed levels",
         ),
         (
+            {"categorical_terms": [{**term, "reference": low}]},
+            "reference must be one of its levels",
+        ),
+        (
+            {"categorical_terms": [{**term, "reference": {"type": "str", "value": "2"}}]},
+            "reference must be one of its levels",
+        ),
+        (
             {"transformations": transformations({**bins, "edges": [30.0, 29.0]}, groups)},
             "strictly increasing bin edges",
         ),
@@ -629,7 +638,11 @@ def test_quote_trace_preserves_final_rate_when_an_intermediate_cannot_be_represe
         "base_rate": base,
         "numeric_terms": [{"feature": "x", "log_coefficient": 2.0}],
         "categorical_terms": [
-            {"feature": "category", "levels": [{"level": level, "factor": factor}]}
+            {
+                "feature": "category",
+                "reference": level,
+                "levels": [{"level": level, "factor": factor}],
+            }
         ],
         "transformations": [],
     }

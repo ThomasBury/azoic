@@ -29,7 +29,7 @@ results and the exact next action in the checkpoint, then stop.
   with `compare_versions`.
 - ☑ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
   Must pass before the 0.8.0 tag.
-- ☐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
+- ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75.
@@ -225,7 +225,121 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M74 premium and ratio terms — 2026-12-06
+## Latest checkpoint — M75 version ratios and base levels — 2026-12-07
+
+Branch `feat/m75-version-ratios` from `main` at `d6644fe`, where PR #37 merged
+M74. The maintainer set the risk tier to medium (plan decision
+10): Codex writes the frozen acceptance tests and reviews at high effort, with
+no plan challenge. The maintainer authorized opening a PR once the gate passes;
+merging, tagging and publication still need separate authorization.
+
+The plan now pins four interface details the frozen tests need: where
+`reference` sits, `ratio` replacing `difference`, the shape of `references`,
+and `ValueError` for an invalid reference. They follow the existing formats
+and need maintainer review in the PR.
+
+The start record is the base, `338b168`. Codex (high effort, fresh session,
+plan and public interface only) wrote `tests/test_tariff_versions_acceptance.py`,
+frozen at `1e1bbaa`. On the base, 21 tests failed for missing behaviour and 7
+passed: the preserved workbook levels (2), the Node reader accepting a valid
+non-unit reference (1), and four loader rejections that the base raised only
+because it forbids unknown fields. A base-commit script confirmed the tests'
+expected first levels (`9`, `"west"`, grouped `"zoned"`) for direct, pipeline
+and distilled GLMs. On `main` at `d6644fe`, `just check` passed Ruff, Ty and
+1,618 tests, with four skips, two expected failures and 94 warnings.
+
+Implementation:
+
+- `azoic.tariff.1` categorical terms carry a required typed `reference`. The
+  scorer requires it to be one of the term's levels by type and value; scoring
+  ignores it. `export_tariff_json`, which every typed export path uses, writes
+  the extracted or revised tariff's reference, glum's first model level.
+- `compare_versions` reports `ratio` instead of `difference`: after ÷ before for
+  the base rate and factors, exp(after − before) for numeric log coefficients,
+  and `null` when the row is added or removed, the denominator is zero, or the
+  result is not finite. A sorted `references` list reports each categorical
+  feature's typed base level on both sides.
+- The Node reader rejects a missing reference or one outside the levels.
+- The operations guide, design contracts and unreleased changelog describe
+  the reference, the ratio and the base row. Existing tests now carry
+  references and ratios. The loader test adds out-of-level and `2`/`"2"`
+  reference cases. The distribution smoke asserts a unit base-rate ratio and
+  unchanged references.
+
+Checks on the implementation:
+
+- `uv run pytest tests/test_tariff_versions_acceptance.py`: 28 passed, and
+  `git diff 1e1bbaa -- tests/test_tariff_versions_acceptance.py` is empty.
+- `just check`: Ruff, Ty, and 1,646 tests passed, with four skips, two expected
+  failures and 96 warnings (791 seconds). The extra warnings are the acceptance
+  fixtures' expected unseen-level messages from AutoGrouper.
+- `just docs-build` and `git diff --check` passed.
+- Node 26.9.0 ran the agreement checks in the tariff tests.
+- `uv build` produced the 0.8.0 wheel and sdist. Fresh, isolated Python 3.12.7
+  installs of each passed `tests/smoke_distribution.py` outside the checkout,
+  including the saved YAML and JSON plan comparison, and `azoic --help`.
+
+Deviation: the operations guide tells users to score both plans for price
+effects instead of pointing to M76, because public documentation describes
+current behaviour. `development/design.md` points to M76.
+
+Review 1 (Codex, read-only, high effort, base `338b168`, reviewed `38d2cf8`)
+did not finish. Codex hit its ChatGPT usage limit after about 82,000 tokens
+and returned no findings; the limit resets on 2026-12-10 at 09:50. No paid
+credits were used. Before stopping it reran Ty, which passed, and probed
+ratio underflow. That edge is confirmed but not changed, because the plan
+nulls only results that are not finite:
+
+- **Open question.** A ratio that underflows is `0.0`, while one that
+  overflows is `null`. For example, a log coefficient moving from 1e308 to
+  −1e308, or a factor moving from 1e308 to 1e-308, reports `0.0`. A change
+  between positive factors or exponentials always has a positive true ratio,
+  so `null` may be more honest there. A base rate moving to zero legitimately
+  reports `0.0`, as the frozen tests require.
+
+On 2026-12-07 the maintainer approved a same-provider review (plan decision
+11) and chose `null` for an underflowed ratio (decision 12). The comparison now
+reports `null` when a ratio underflows to zero while the after value is not
+zero, so only a base rate falling to zero reports `0`. A new regression in
+`tests/test_tariff_plan.py` failed on `38d2cf8` (`assert 0.0 is None`) and
+passes with the fix. The operations guide and design contract state the rule.
+The tariff, tariff-plan and frozen acceptance tests passed (169), and the
+frozen file is still unchanged since `1e1bbaa`.
+
+At `ce7dd58`, `just check` passed Ruff, Ty and 1,647 tests, with four skips,
+two expected failures and 96 warnings (273 seconds). The wheel and sdist were
+rebuilt, and fresh Python 3.12.7 installs of each passed
+`tests/smoke_distribution.py` outside the checkout, and `azoic --help`.
+
+Review 2 is the approved same-provider review (decision 11). A fresh
+`claude -p` session ran read-only (Read, Grep and Glob; Bash limited to `git
+diff`, `git log` and `git show`) at high effort, with the reviewer brief, plan
+path, milestone and base `338b168` only. Launching it was first blocked by
+transient permission-check errors and succeeded when the maintainer asked for
+a retry. It reviewed `ce7dd58` statically, because it could not run tests, and
+reported **no findings**. Its one note is outside M75 and deferred to M77: the
+workbook bundle's `specification.json` (`azoic.production.1`) has no
+`reference`, while its mapping sheet records `reference_level`.
+
+Gate:
+
+- every M75 "Done when" item is met;
+- the frozen acceptance tests are unchanged since `1e1bbaa` and pass;
+- the standard checks pass;
+- the review is done, with no confirmed findings;
+- nothing was weakened: the branch adds no skips, xfails, `noqa`, type
+  ignores or looser tolerances. The frozen tests' Node skip and `jsonschema`
+  import guard follow the existing tests' practice.
+
+Residual risks: the Codex review was cut short, so the only complete review
+came from the host's own provider. The full Quarto book render of 0.8.0
+remains pending, as before.
+
+M75 is complete. Next: the maintainer reviews and merges the M75 PR. Merging
+it does not authorize the 0.8.0 tag or publication. M76 and M77 require M75 and
+start in new sessions.
+
+## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 
 Branch `docs/m74-premium-terms` from `main` at `ec11c05`. The approved plan is
 committed alone as `0120fbb`, the base for M74 review. Risk tier: low
