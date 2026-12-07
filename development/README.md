@@ -29,7 +29,7 @@ results and the exact next action in the checkpoint, then stop.
   with `compare_versions`.
 - ☑ [M74 — Standardize premium and ratio terminology](milestones/m74-premium-terms-and-tariff-versions.md#m74-standardize-premium-and-ratio-terminology).
   Must pass before the 0.8.0 tag.
-- ◐ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
+- ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75.
@@ -225,10 +225,10 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M75 version ratios and base levels — 2026-12-06
+## Latest checkpoint — M75 version ratios and base levels — 2026-12-07
 
-In progress on branch `feat/m75-version-ratios` from `main` at `d6644fe`, where
-PR #37 merged M74. The maintainer set the risk tier to medium (plan decision
+Branch `feat/m75-version-ratios` from `main` at `d6644fe`, where PR #37 merged
+M74. The maintainer set the risk tier to medium (plan decision
 10): Codex writes the frozen acceptance tests and reviews at high effort, with
 no plan challenge. The maintainer authorized opening a PR once the gate passes;
 merging, tagging and publication still need separate authorization.
@@ -306,9 +306,38 @@ passes with the fix. The operations guide and design contract state the rule.
 The tariff, tariff-plan and frozen acceptance tests passed (169), and the
 frozen file is still unchanged since `1e1bbaa`.
 
-Next: a fresh, read-only Claude review at high effort of `338b168...HEAD`,
-recorded as same-provider, alongside a full `just check` on that commit.
-Then adjudicate, run the gate and open the PR. M75 stays ◐ until then.
+At `ce7dd58`, `just check` passed Ruff, Ty and 1,647 tests, with four skips,
+two expected failures and 96 warnings (273 seconds). The wheel and sdist were
+rebuilt, and fresh Python 3.12.7 installs of each passed
+`tests/smoke_distribution.py` outside the checkout, and `azoic --help`.
+
+Review 2 is the approved same-provider review (decision 11). A fresh
+`claude -p` session ran read-only (Read, Grep and Glob; Bash limited to `git
+diff`, `git log` and `git show`) at high effort, with the reviewer brief, plan
+path, milestone and base `338b168` only. Launching it was first blocked by
+transient permission-check errors and succeeded when the maintainer asked for
+a retry. It reviewed `ce7dd58` statically, because it could not run tests, and
+reported **no findings**. Its one note is outside M75 and deferred to M77: the
+workbook bundle's `specification.json` (`azoic.production.1`) has no
+`reference`, while its mapping sheet records `reference_level`.
+
+Gate:
+
+- every M75 "Done when" item is met;
+- the frozen acceptance tests are unchanged since `1e1bbaa` and pass;
+- the standard checks pass;
+- the review is done, with no confirmed findings;
+- nothing was weakened: the branch adds no skips, xfails, `noqa`, type
+  ignores or looser tolerances. The frozen tests' Node skip and `jsonschema`
+  import guard follow the existing tests' practice.
+
+Residual risks: the Codex review was cut short, so the only complete review
+came from the host's own provider. The full Quarto book render of 0.8.0
+remains pending, as before.
+
+M75 is complete. Next: the maintainer reviews and merges the M75 PR. Merging
+it does not authorize the 0.8.0 tag or publication. M76 and M77 require M75 and
+start in new sessions.
 
 ## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 
