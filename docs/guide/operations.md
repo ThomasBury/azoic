@@ -1019,7 +1019,8 @@ gives 1.05. Numeric terms store log coefficients, so their ratio is
 Categorical terms match levels by type and value. A predictor kind change
 produces a removal and an addition. The ratio is `null` for added or removed
 rows, for a base rate or factor that was zero before, and when the result is
-outside the finite floating-point range.
+outside the floating-point range: it overflows, or it underflows to zero
+although the after value is not zero.
 
 `references` gives each categorical feature's typed base level before and
 after, with `null` on a side where the feature has no categorical term, and a

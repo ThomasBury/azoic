@@ -225,7 +225,8 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   multiplicative effect on price: after ÷ before for the base rate and
   categorical factors, and exp(after − before), computed in log space, for
   numeric log coefficients. The ratio is `null` for added or removed rows, for a
-  zero before value of the base rate or a factor, and when it is not finite.
+  zero before value of the base rate or a factor, when it is not finite, and
+  when it underflows to zero although the after value is not zero.
   `references` lists each categorical feature's typed base level on both sides.
   The diff never re-aligns factors to a common base level, because a revision
   may change the base level's own factor. The base row is the multiplier

@@ -127,6 +127,15 @@ Recorded on 2026-12-06 before M75 started:
 10. M75 is medium risk. Codex writes its frozen acceptance tests and reviews
     at high effort; there is no plan challenge.
 
+Recorded on 2026-12-07 during M75:
+
+11. Codex reached its usage limit during the M75 review. The M75 review is a
+    same-provider review: a fresh, read-only Claude session with the same
+    reviewer brief.
+12. A ratio that underflows to zero is `null` unless the after value is itself
+    zero. Only the base rate can move to zero, so a change between positive
+    values never reports `0`.
+
 ## Standard terms
 
 M74 published the standard terms in the glossary, which owns them: the
@@ -211,7 +220,8 @@ Before the 0.8.0 tag. Keep the format names `azoic.tariff.1` and
 
    The ratio is `null` for added or removed rows and when the result is not
    finite. For the base rate and categorical factors it is also `null` when
-   before is zero. Numeric log coefficients always use exp(after − before),
+   before is zero. It is also `null` when it underflows to zero while the after
+   value is not zero (decision 12). Numeric log coefficients always use exp(after − before),
    including when before is zero. `status` is unchanged.
 2. Add a required typed `reference` label to each categorical term. It is the
    base level that the base rate refers to for that feature. Validation

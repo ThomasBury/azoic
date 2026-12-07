@@ -297,10 +297,18 @@ nulls only results that are not finite:
   so `null` may be more honest there. A base rate moving to zero legitimately
   reports `0.0`, as the frozen tests require.
 
-The gate is not passed: the independent review is missing, so no PR was opened.
-Next: the maintainer either reruns the Codex review at `HEAD` after the reset,
-or approves a same-provider (Claude) read-only review, recorded as such. Then
-adjudicate, run the gate and open the PR. M75 stays ◐.
+On 2026-12-07 the maintainer approved a same-provider review (plan decision
+11) and chose `null` for an underflowed ratio (decision 12). The comparison now
+reports `null` when a ratio underflows to zero while the after value is not
+zero, so only a base rate falling to zero reports `0`. A new regression in
+`tests/test_tariff_plan.py` failed on `38d2cf8` (`assert 0.0 is None`) and
+passes with the fix. The operations guide and design contract state the rule.
+The tariff, tariff-plan and frozen acceptance tests passed (169), and the
+frozen file is still unchanged since `1e1bbaa`.
+
+Next: a fresh, read-only Claude review at high effort of `338b168...HEAD`,
+recorded as same-provider, alongside a full `just check` on that commit.
+Then adjudicate, run the gate and open the PR. M75 stays ◐ until then.
 
 ## Previous checkpoint — M74 premium and ratio terms — 2026-12-06
 

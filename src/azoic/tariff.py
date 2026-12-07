@@ -1970,7 +1970,10 @@ def _compare_tariff_values(
             ratio = exp(after - before) if log_scale else after / before
         except (OverflowError, ZeroDivisionError):
             ratio = None
-        if ratio is not None and not isfinite(ratio):
+        # Only a base rate that falls to zero has a true ratio of zero; other zeros underflowed.
+        if ratio is not None and (
+            not isfinite(ratio) or (ratio == 0 and (log_scale or after != 0))
+        ):
             ratio = None
     return {"before": before, "after": after, "ratio": ratio, "status": status}
 

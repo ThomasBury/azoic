@@ -386,6 +386,31 @@ def test_compare_versions_reports_typed_terms_and_predictor_kind_changes(tmp_pat
     assert after.compare_versions(before)["base_rate"]["ratio"] == 100.0 / 120.0
 
 
+def test_compare_versions_reports_null_when_a_positive_ratio_underflows(tmp_path):
+    quote = {"x": 0.0, "grade": "usual"}
+    before = _saved_plan(
+        tmp_path / "before.json",
+        _tariff_document(1e300, {"x": 400.0}, {"grade": [("usual", 1.0), ("rare", 1e300)]}),
+        quote,
+        1e300,
+    )
+    after = _saved_plan(
+        tmp_path / "after.json",
+        _tariff_document(1e-300, {"x": -400.0}, {"grade": [("usual", 1.0), ("rare", 1e-300)]}),
+        quote,
+        1e-300,
+        version="1.11",
+    )
+    for comparison in (before.compare_versions(after), after.compare_versions(before)):
+        assert comparison["base_rate"]["ratio"] is None
+        assert [(row["status"], row["ratio"]) for row in comparison["terms"]] == [
+            ("changed", None),
+            ("unchanged", 1.0),
+            ("changed", None),
+        ]
+        json.dumps(comparison, allow_nan=False)
+
+
 def test_compare_versions_accepts_equivalent_formats_and_metadata_only_revisions(
     exported, tmp_path
 ):
