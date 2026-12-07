@@ -31,8 +31,8 @@ results and the exact next action in the checkpoint, then stop.
   Must pass before the 0.8.0 tag.
 - ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
-- ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
-  Requires M75.
+- ◐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
+  Requires M75. Its PR merges only after the 0.8.0 tag (plan decision 14).
 - ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
@@ -225,7 +225,23 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M75 version ratios and base levels — 2026-12-07
+## Latest checkpoint — M76 premium change between versions — 2026-12-07
+
+Branch `feat/m76-premium-change` from `main` at `59bdd0c`, where PR #38 merged
+M75. No `v0.8.0` tag exists. The maintainer chose, before work started:
+
+- risk tier medium, with no plan challenge (plan decision 13);
+- same-provider acceptance tests and review, because Codex is at its usage
+  limit until 2026-12-10 09:50 (decision 13; a probe on 2026-12-07 confirmed
+  the limit);
+- build now, put the changelog entry under "Unreleased", open a PR when the
+  gate passes, and merge only after the 0.8.0 tag (decision 14);
+- the interface details now pinned in the plan (decision 15).
+
+Status: ◐ in progress. Next: commit the start record, which is the review
+base, then have a fresh Claude session write the frozen acceptance tests.
+
+## Previous checkpoint — M75 version ratios and base levels — 2026-12-07
 
 Branch `feat/m75-version-ratios` from `main` at `d6644fe`, where PR #37 merged
 M74. The maintainer set the risk tier to medium (plan decision
