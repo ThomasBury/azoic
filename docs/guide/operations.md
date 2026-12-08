@@ -981,11 +981,13 @@ exact unrounded `predicted_rate` and `predicted_period_cost`.
 
 ### Compare two saved tariff versions
 
-Call `before.compare_versions(after)` to see the stored pricing changes. For
-example, both of these motor plans have a base rate of EUR 100, a bin edge at
-age 30, and factors of 1 for the lower bin and 1.5 for the upper bin. The new
-plan puts age 30 in the lower bin. Scoring the same half-year quote shows a
-period cost of EUR 75 before and EUR 50 after, a decrease of EUR 25.
+Call `before.compare_versions(after)` to see the stored pricing changes, and
+`before.compare_premiums(after, quotes, exposure_col=...)` to measure their
+effect on quote prices. For example, both of these motor plans have a base
+rate of EUR 100, a bin edge at age 30, and factors of 1 for the lower bin and
+1.5 for the upper bin. The new plan puts age 30 in the lower bin. The same
+half-year quote costs EUR 75 before and EUR 50 after: a ratio of 2/3 and a
+premium change of −33.3%.
 
 ```python
 import json
@@ -1000,12 +1002,9 @@ comparison = before.compare_versions(after)
 print(json.dumps(comparison, indent=2, allow_nan=False))
 
 quotes = pd.DataFrame({"driver_age": [30.0], "exposure_years": [0.5]})
-impact = pd.DataFrame({
-    "before": before.score(quotes, exposure_col="exposure_years")["predicted_period_cost"],
-    "after": after.score(quotes, exposure_col="exposure_years")["predicted_period_cost"],
-})
-impact["difference"] = impact["after"] - impact["before"]
-print(impact.round(2))
+per_quote, summary = before.compare_premiums(after, quotes, exposure_col="exposure_years")
+print(per_quote[["before_period_cost", "after_period_cost", "ratio", "change_band"]])
+print(summary[["priced_by_both", "before_period_cost", "after_period_cost", "premium_change"]])
 ```
 
 The comparison reports each plan's IDs, business labels, prediction unit and
@@ -1029,8 +1028,7 @@ factors. It equals the rate at the base levels with every numeric input at
 zero only while the base levels' factors are 1, which a revision can change.
 Moving the base level of a feature changes the base rate and every factor of
 that feature by one common ratio, its inverse on the base rate, while prices
-stay the same. Score the same quotes with both plans to measure the effect on
-prices.
+stay the same. Use `compare_premiums` to measure the effect on prices.
 
 `routing` lists the rules on each side for every transformed feature, in
 scoring order. The `changed` flag compares bin edges, closure, label order
@@ -1038,6 +1036,43 @@ and missing destinations, or typed group mappings and their missing and
 unseen destinations. Renaming a step or reordering entries within a group
 mapping leaves that flag false. In this example the base and terms stay the
 same, and the change in bin closure accounts for the price difference.
+
+### Measure the premium change between versions
+
+`compare_premiums` prices the same quotes with both plans. It never fits and
+needs no claims data. It returns two DataFrames, `per_quote` and `summary`.
+
+`per_quote` keeps the quote index. For each version, the `before_` and
+`after_` columns give the annual rate, the period cost, the outcome (`rate` or
+`reject`) and the rejection reason. The reason is the message `score` would
+raise for that row, without its row prefix. A rejection leaves that version's
+rate and cost as `NaN` instead of stopping the comparison, so a renewal book
+can contain a level known to only one version. `ratio` is the after period
+cost divided by the before period cost. `change_band` uses the tariff review's
+bands: right-closed intervals with edges at −50, −20, −5, 0, 5, 20 and 50
+percent, `unchanged` for no change, and `undefined (zero before)` when the
+before cost is zero. The ratio is `NaN` and the band is `None` unless both
+versions price the quote. Columns named in `by` follow, copied from the quotes.
+
+`summary` starts with the overall row, followed by one row for each level of
+each `by` column, in order of first appearance. Levels match by type and
+value, so `1`, `True` and `"1"` stay apart, and missing values form one level.
+Each row reports the number of quotes that both versions price, their exposure
+years, their before and after period costs, and the premium change,
+Σ after ÷ Σ before − 1. The change is `NaN` when Σ before is zero. The row
+also counts quotes newly rejected, newly accepted and rejected by both; with
+`priced_by_both`, these counts add up to the row's quotes. `premium_level` is
+`pure premium`, because a tariff plan holds the
+[pure premium](../reference/glossary.md#premium-ladder): the change excludes
+loadings, commercial adjustments and taxes.
+
+The quotes must contain every predictor of both versions, the exposure column
+and the `by` columns. A missing column raises `ValueError` naming it. So do a
+repeated `by` name, one that clashes with an output column, an exposure column
+that is a predictor of either version, and plans with different loss-basis
+currencies, all before any quote is scored. Invalid values in a row, including
+its exposure, are rejections. `score` and `score_with_trace` still raise at
+the first rejected row.
 
 ## Operational checklist
 

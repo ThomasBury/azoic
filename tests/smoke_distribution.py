@@ -433,6 +433,11 @@ with tempfile.TemporaryDirectory() as folder:
             "    assert trace['predicted_rate'] == scores.predicted_rate.iloc[i]\n"
             "    assert trace['predicted_period_cost'] == scores.predicted_period_cost.iloc[i]\n"
             "    json.dumps(trace, allow_nan=False)\n"
+            "per_quote, summary = plan.compare_premiums(next_plan, quotes, exposure_col='e')\n"
+            "assert (per_quote.after_outcome == 'rate').all() and (per_quote.ratio == 1).all()\n"
+            "assert summary.priced_by_both.iloc[0] == len(quotes)\n"
+            "assert summary.premium_change.iloc[0] == 0\n"
+            "assert summary.premium_level.iloc[0] == 'pure premium'\n"
             "scores.to_parquet('plan-scores.parquet')\n",
         ],
         cwd=directory,

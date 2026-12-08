@@ -31,7 +31,7 @@ import json
 import os
 import re
 from bisect import bisect_left, bisect_right
-from collections.abc import Hashable, Mapping
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date
@@ -56,7 +56,7 @@ from yaml.composer import ComposerError
 
 import azoic
 from azoic.data import EXPOSURE_FLOOR, DatasetSpec
-from azoic.metrics import mean_tweedie_deviance
+from azoic.metrics import _change_bands, mean_tweedie_deviance
 from azoic.models import RiskGBM, RiskGLM
 from azoic.preprocessing import AutoBinner, AutoGrouper, _category_codes, _category_key
 
@@ -1526,6 +1526,33 @@ def _trace_exp(value: float) -> float | None:
     return result if isfinite(result) and result > 0 else None
 
 
+def _quote_exposure(value, exposure_col: str) -> float:
+    name = f"exposure column {exposure_col!r}"
+    exposure = _quote_number(_category_key(value)[1], name, allow_bool=False)
+    if exposure < 0:
+        raise ValueError(f"{name} must be nonnegative")
+    return exposure
+
+
+def _check_quote_frame(
+    quotes: pd.DataFrame,
+    features: Iterable[str],
+    exposure_col: str,
+    extra: Iterable[Hashable] = (),
+) -> None:
+    if not isinstance(quotes, pd.DataFrame):
+        raise TypeError("tariff scoring requires a pandas DataFrame")
+    if not quotes.columns.is_unique:
+        raise ValueError("quote column names must be unique")
+    features = list(features)
+    if exposure_col in features:
+        raise ValueError("exposure_col must be separate from the tariff predictors")
+    required = dict.fromkeys([*features, exposure_col, *extra])
+    missing = [name for name in required if name not in quotes.columns]
+    if missing:
+        raise ValueError(f"quotes are missing required columns: {missing}")
+
+
 class TariffScorer:
     """A portable tariff loaded by :func:`load_tariff_json` for repeated scoring."""
 
@@ -1747,39 +1774,33 @@ class TariffScorer:
         traces: list[dict[str, Any]] = []
         return self._score(quotes, exposure_col, traces), traces
 
+    def _quote_rows(self, quotes: pd.DataFrame, exposure_col: str):
+        return quotes[[*self._features, exposure_col]].itertuples(index=False, name=None)
+
+    def _score_quote(
+        self, row: tuple[Any, ...], exposure_col: str, trace: dict[str, Any] | None = None
+    ) -> tuple[float, float]:
+        exposure = _quote_exposure(row[-1], exposure_col)
+        return self._score_row(dict(zip(self._features, row[:-1], strict=True)), exposure, trace)
+
     def _score(
         self, quotes: pd.DataFrame, exposure_col: str, traces: list[dict[str, Any]] | None
     ) -> pd.DataFrame:
-        if not isinstance(quotes, pd.DataFrame):
-            raise TypeError("tariff scoring requires a pandas DataFrame")
-        if not quotes.columns.is_unique:
-            raise ValueError("quote column names must be unique")
-        if exposure_col in self._features:
-            raise ValueError("exposure_col must be separate from the tariff predictors")
-        columns = [*self._features, exposure_col]
-        missing = [name for name in columns if name not in quotes.columns]
-        if missing:
-            raise ValueError(f"quotes are missing required columns: {missing}")
+        _check_quote_frame(quotes, self._features, exposure_col)
         scores = np.empty((len(quotes), 2), dtype=float)
-        for position, row in enumerate(quotes[columns].itertuples(index=False, name=None)):
+        for position, row in enumerate(self._quote_rows(quotes, exposure_col)):
+            trace = None
+            if traces is not None:
+                trace = {
+                    "row": position,
+                    "tariff_id": self._document.tariff_id,
+                    "base_rate": self._base_rate,
+                    "routing": [],
+                    "terms": [],
+                }
+                traces.append(trace)
             try:
-                exposure = _quote_number(
-                    _category_key(row[-1])[1], f"exposure column {exposure_col!r}", allow_bool=False
-                )
-                if exposure < 0:
-                    raise ValueError(f"exposure column {exposure_col!r} must be nonnegative")
-                values = dict(zip(self._features, row[:-1], strict=True))
-                trace = None
-                if traces is not None:
-                    trace = {
-                        "row": position,
-                        "tariff_id": self._document.tariff_id,
-                        "base_rate": self._base_rate,
-                        "routing": [],
-                        "terms": [],
-                    }
-                    traces.append(trace)
-                scores[position] = self._score_row(values, exposure, trace)
+                scores[position] = self._score_quote(row, exposure_col, trace)
             except ValueError as error:
                 raise ValueError(
                     f"quote row {position} (index {quotes.index[position]!r}): {error}"
@@ -1991,6 +2012,34 @@ def _tariff_routes(tariff: _TariffJSON) -> dict[str, list[dict[str, Any]]]:
     return routes
 
 
+_PREMIUM_COLUMNS = (
+    "before_rate",
+    "before_period_cost",
+    "before_outcome",
+    "before_reason",
+    "after_rate",
+    "after_period_cost",
+    "after_outcome",
+    "after_reason",
+    "ratio",
+    "change_band",
+)
+
+
+def _typed_levels(values: pd.Series) -> tuple[np.ndarray, list[Any]]:
+    codes = np.empty(len(values), dtype=np.intp)
+    keys: dict[tuple[type, Any] | None, int] = {}
+    levels: list[Any] = []
+    for position, value in enumerate(values):
+        missing = pd.api.types.is_scalar(value) and pd.isna(value)
+        key = None if missing else _category_key(value)
+        if key not in keys:
+            keys[key] = len(levels)
+            levels.append(value)
+        codes[position] = keys[key]
+    return codes, levels
+
+
 def _tariff_plan_metadata(plan: _TariffPlanJSON) -> dict[str, Any]:
     return {
         "plan_id": plan.plan_id,
@@ -2126,7 +2175,7 @@ class TariffPlan:
         routing for every transformed feature. ``ratio`` is the multiplicative
         effect of a change on price: after over before for the base rate and
         categorical factors, and ``exp(after - before)`` for numeric log
-        coefficients. Use :meth:`score` on both plans to measure quote prices.
+        coefficients. Use :meth:`compare_premiums` to measure the effect on quote prices.
         """
         before, after = self._document.tariff, other._document.tariff
         before_terms, after_terms = _tariff_terms(before), _tariff_terms(after)
@@ -2182,6 +2231,130 @@ class TariffPlan:
             "terms": terms,
             "routing": routing,
         }
+
+    def compare_premiums(
+        self,
+        other: TariffPlan,
+        quotes: pd.DataFrame,
+        *,
+        exposure_col: str,
+        by: str | Sequence[str] = (),
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """Price the same quotes with this plan (before) and ``other`` (after).
+
+        Nothing is fitted and no claims data are needed. Each version scores
+        each row as :meth:`score` does, but records a rejection instead of
+        raising. ``per_quote`` keeps the quote index. For each version it holds
+        the annual rate, period cost, outcome (``"rate"`` or ``"reject"``) and
+        rejection reason, then the ratio of period costs (after over before),
+        its change band and the ``by`` columns. The ratio is ``NaN`` unless both
+        versions price the quote and the before cost is positive. Bands are
+        the tariff review's; a zero before cost is ``"undefined (zero before)"``.
+
+        ``summary`` has an overall row, then one row per typed level of each
+        ``by`` column in order of first appearance. Its costs, exposure years
+        and quote count cover quotes priced by both versions, and its premium
+        change is Σ after ÷ Σ before − 1 on those quotes, at the pure-premium
+        level. It also counts quotes newly rejected, newly accepted and
+        rejected by both. Missing columns, a repeated or clashing ``by`` name
+        and plans in different currencies raise ``ValueError`` before scoring.
+        """
+        names = [by] if isinstance(by, str) else list(by)
+        scorers = (self._scorer, other._scorer)
+        features = dict.fromkeys(chain.from_iterable(scorer._features for scorer in scorers))
+        _check_quote_frame(quotes, features, exposure_col, names)
+        if len(set(names)) != len(names) or not set(names).isdisjoint(_PREMIUM_COLUMNS):
+            raise ValueError(f"by must name distinct columns other than {list(_PREMIUM_COLUMNS)}")
+        currencies = [plan._document.tariff.loss_basis.currency for plan in (self, other)]
+        if currencies[0] != currencies[1]:
+            raise ValueError(
+                "premium comparison requires one loss-basis currency; "
+                f"got {currencies[0]!r} and {currencies[1]!r}"
+            )
+        groups = [(None, np.zeros(len(quotes), dtype=np.intp), [None])]
+        groups += [(name, *_typed_levels(quotes[name])) for name in names]
+
+        index = quotes.index
+        columns: dict[Hashable, pd.Series] = {}
+        priced = np.ones(len(quotes), dtype=bool)
+        rejected = []
+        for side, scorer in zip(("before", "after"), scorers, strict=True):
+            scores = np.full((len(quotes), 2), np.nan)
+            reasons: list[str | None] = [None] * len(quotes)
+            for position, row in enumerate(scorer._quote_rows(quotes, exposure_col)):
+                try:
+                    scores[position] = scorer._score_quote(row, exposure_col)
+                except ValueError as error:
+                    reasons[position] = str(error)
+            rejects = np.array([reason is not None for reason in reasons], dtype=bool)
+            priced &= ~rejects
+            rejected.append(rejects)
+            columns[f"{side}_rate"] = pd.Series(scores[:, 0], index=index)
+            columns[f"{side}_period_cost"] = pd.Series(scores[:, 1], index=index)
+            columns[f"{side}_outcome"] = pd.Series(
+                np.where(rejects, "reject", "rate"), index=index, dtype=object
+            )
+            columns[f"{side}_reason"] = pd.Series(reasons, index=index, dtype=object)
+
+        before = columns["before_period_cost"].to_numpy()
+        after = columns["after_period_cost"].to_numpy()
+        defined = priced & (before > 0)
+        ratio, percentage = np.full(len(quotes), np.nan), np.full(len(quotes), np.nan)
+        with np.errstate(over="ignore"):
+            np.divide(after, before, out=ratio, where=defined)
+            np.divide(after - before, before, out=percentage, where=defined)
+            percentage *= 100
+        bands = _change_bands(pd.Series(percentage, index=index), "undefined (zero before)")
+        columns["ratio"] = pd.Series(ratio, index=index)
+        columns["change_band"] = bands.where(priced, None)
+        for name in names:
+            columns[name] = quotes[name]
+        per_quote = pd.DataFrame(columns, index=index)
+
+        exposure = np.array(
+            [
+                _quote_exposure(value, exposure_col) if both else 0.0
+                for value, both in zip(quotes[exposure_col], priced, strict=True)
+            ],
+            dtype=float,
+        )
+        before, after = np.where(priced, before, 0.0), np.where(priced, after, 0.0)
+        outcomes = {
+            "newly_rejected": ~rejected[0] & rejected[1],
+            "newly_accepted": rejected[0] & ~rejected[1],
+            "rejected_by_both": rejected[0] & rejected[1],
+        }
+        summary: dict[str, list[Any]] = {}
+        for name, codes, levels in groups:
+            size = len(levels)
+            # NumPy returns integer sums for empty weighted input.
+            exposure_total, before_total, after_total = (
+                np.bincount(codes, weights=values, minlength=size).astype(float)
+                for values in (exposure, before, after)
+            )
+            change = np.full(size, np.nan)
+            with np.errstate(over="ignore"):
+                np.divide(after_total, before_total, out=change, where=before_total > 0)
+            group = {
+                "by": [name] * size,
+                "level": levels,
+                "premium_level": ["pure premium"] * size,
+                "priced_by_both": np.bincount(codes[priced], minlength=size),
+                "exposure_years": exposure_total,
+                "before_period_cost": before_total,
+                "after_period_cost": after_total,
+                "premium_change": change - 1,
+                **{key: np.bincount(codes[mask], minlength=size) for key, mask in outcomes.items()},
+            }
+            for key, values in group.items():
+                summary.setdefault(key, []).extend(values)
+        labels = {"by", "level"}
+        return per_quote, pd.DataFrame(
+            {
+                key: pd.Series(values, dtype=object if key in labels else None)
+                for key, values in summary.items()
+            }
+        )
 
     @property
     def plan_id(self) -> str:

@@ -407,7 +407,7 @@ def tariff_review(
     from matplotlib.figure import Figure
 
     from azoic.data import _validate_record_ids
-    from azoic.metrics import calibration_table
+    from azoic.metrics import _change_bands, calibration_table
     from azoic.models import RiskGLM
     from azoic.plots import plot_lift, plot_one_way
     from azoic.tariff import RevisedTariff, _factors_frame, _workbook_parts, extract_tariff
@@ -644,12 +644,8 @@ def tariff_review(
                 }
             )
             part = record.iloc[positions]
-            buckets = pd.cut(part.percentage_change, [-np.inf, -50, -20, -5, 0, 5, 20, 50, np.inf])
-            buckets = buckets.astype(object).where(part.percentage_change != 0, "unchanged")
             change = part.assign(
-                change_band=buckets.astype(object).where(
-                    part.percentage_change.notna(), "undefined (zero incumbent)"
-                )
+                change_band=_change_bands(part.percentage_change, "undefined (zero incumbent)")
             )
             dist = (
                 change.groupby("change_band", observed=True, sort=False)
