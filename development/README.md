@@ -297,8 +297,37 @@ Checks on `5baa6a4`:
   outside the checkout, including `compare_premiums` on the saved YAML and
   JSON plans, and `azoic --help`.
 
-Status: ◐ in progress. Next: the same-provider review (decision 13) of the
-committed branch against base `b53903a`.
+Review 1 (same-provider, decision 13): a fresh `claude -p` session at high
+effort, read-only (Read, Grep, Glob, and `git diff`, `git log` and `git show`),
+given only the reviewer brief, the plan path, M76 and base `b53903a`, reviewed
+`21d6127`. It ran no tests or code. It found one minor issue and no others:
+
+- Confirmed: a price-identical rebase with factors that are not exact in
+  binary (base 100 with factors 1 and 3, against base 300 with 1 and 1/3)
+  put every quote in the band `(-5, 0]` instead of `unchanged`, because
+  log-space scoring prices the two versions one floating-point step apart
+  (premium change −1e-15). Reproduced before the fix. The maintainer chose
+  a tolerance for both the comparison and the tariff review (plan decision
+  16): `metrics._change_bands` treats a move within 1e-10 % (a relative
+  1e-12) as `unchanged`. Two new regressions failed before the fix and pass
+  with it: the band edges around the tolerance in `tests/test_metrics.py`,
+  and the reviewer's rebase pair in `tests/test_tariff_plan.py`. The guide,
+  the design contract, the changelog and the pinned band rule are updated.
+  The review's changed-row counts still count any difference. Fixed in
+  `11a6064`.
+
+Checks on `11a6064`: Ruff, Ty, `zensical build --strict` and
+`git diff --check` passed. `pytest` on the metrics, tariff-plan,
+tariff-review and frozen acceptance files passed 254 tests, and the frozen
+file is unchanged since `f3899d4`. The diff from `21d6127` adds only strict
+assertions. The full `just check` was stopped by Claude Code at 65% because
+the machine was low on memory. Every test up to then passed, but the full
+run is not complete.
+
+Status: ◐ in progress. Next: with enough free memory, rerun `just check`
+alone, then the second same-provider review of the branch against base
+`b53903a` (the fix is material). Then mark M76 ☑ if the gate passes, and
+open the PR, which merges only after the 0.8.0 tag.
 
 ## Previous checkpoint — M75 version ratios and base levels — 2026-12-07
 
