@@ -238,8 +238,67 @@ M75. No `v0.8.0` tag exists. The maintainer chose, before work started:
   gate passes, and merge only after the 0.8.0 tag (decision 14);
 - the interface details now pinned in the plan (decision 15).
 
-Status: ◐ in progress. Next: commit the start record, which is the review
-base, then have a fresh Claude session write the frozen acceptance tests.
+The start record is the review base, `b53903a`.
+
+Base checks: in a worktree at `b53903a`, Ruff and Ty passed, and pytest passed
+1,646 tests with four skips, two expected failures and 96 warnings. The one
+failure, `tests/test_init.py::test_downstream_public_typing`, came from Ty not
+finding the virtual environment from the worktree. It passed when rerun with
+the environment visible, so the base is green. Two earlier attempts at these
+steps were stopped by Claude Code because the machine ran low on memory; they
+ran again one at a time.
+
+A fresh `claude -p` session (high effort; Read, Grep and Glob, edits only to
+the new file, and `uv run pytest`) wrote
+`tests/test_premium_change_acceptance.py` from the plan and public interface
+only. It is frozen at `f3899d4`. On the base, 28 tests failed, each with
+`AttributeError` for the missing `compare_premiums`, and two passed: the
+review's band edges and the unchanged `score` and `score_with_trace` messages.
+The writer could not run Ruff, so the host checked the file: no lint or format
+change was needed. The writer left untested what the plan does not fix: band
+label text, the reason prefix, the value of the missing level, exposure
+errors, a `None` currency, and the error wording.
+
+Implementation (`5baa6a4`):
+
+- `TariffPlan.compare_premiums` returns `(per_quote, summary)` as pinned in
+  the plan. Both versions score each row through the row scorer behind
+  `score`, and a `ValueError` becomes a rejection with its message. Invalid
+  exposure is therefore a rejection by both versions, not a frame error.
+- `score` and `score_with_trace` now share the frame check and per-row
+  scorer with the comparison; their messages are unchanged.
+- `metrics._change_bands` holds the review's bands. The review uses it with
+  `undefined (zero incumbent)` and the comparison with
+  `undefined (zero before)`.
+- `by` levels are built before scoring, matched by `_category_key`, with all
+  missing values in one level. An unhashable `by` value raises `TypeError`
+  before scoring.
+- Summary sums are floats even for an empty quote frame; NumPy's weighted
+  `bincount` returns integers for empty input. A new regression in
+  `tests/test_tariff_plan.py` failed without the fix and passes with it. It
+  also covers exposure rejections.
+- Documentation: the operations guide replaces the manual recipe and adds a
+  section on the premium change; the glossary defines it; the design
+  contract, the API reference row and an "Unreleased" changelog entry
+  describe it. The guide-example test checks 75 → 50, a ratio of 2/3 and a
+  change of −1/3. The typing fixture and the distribution smoke call the
+  method.
+
+Checks on `5baa6a4`:
+
+- `uv run pytest tests/test_premium_change_acceptance.py`: 30 passed, and
+  `git diff f3899d4 -- tests/test_premium_change_acceptance.py` is empty.
+- `just check`: Ruff, Ty and 1,678 tests passed, with four skips, two
+  expected failures and 96 warnings (297 seconds).
+- `just docs-build` and `git diff --check` passed. Node 26.9.0 was on `PATH`,
+  so the tariff tests ran the Node agreement checks.
+- `uv build` produced the 0.8.0 wheel and sdist in a fresh directory. Fresh,
+  isolated Python 3.12 installs of each passed `tests/smoke_distribution.py`
+  outside the checkout, including `compare_premiums` on the saved YAML and
+  JSON plans, and `azoic --help`.
+
+Status: ◐ in progress. Next: the same-provider review (decision 13) of the
+committed branch against base `b53903a`.
 
 ## Previous checkpoint — M75 version ratios and base levels — 2026-12-07
 
