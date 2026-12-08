@@ -544,6 +544,27 @@ def test_operations_compare_versions_example(tmp_path, monkeypatch, capsys):
     assert '"changed": true' in capsys.readouterr().out
 
 
+def test_compare_premiums_reports_a_rebase_with_inexact_factors_as_unchanged(tmp_path):
+    before = _saved_plan(
+        tmp_path / "before.json",
+        _tariff_document(100.0, {}, {"grade": [("a", 1.0), ("b", 3.0)]}),
+        {"grade": "a"},
+        100.0,
+    )
+    after = _saved_plan(
+        tmp_path / "after.json",
+        _tariff_document(300.0, {}, {"grade": [("b", 1.0), ("a", 1 / 3)]}),
+        {"grade": "b"},
+        300.0,
+        version="2",
+    )
+    quotes = pd.DataFrame({"grade": ["a", "b"], "years": [1.0, 0.5]})
+    per_quote, summary = before.compare_premiums(after, quotes, exposure_col="years")
+    np.testing.assert_allclose(per_quote.ratio, 1, rtol=1e-12, atol=0)
+    assert per_quote.change_band.tolist() == ["unchanged", "unchanged"]
+    assert summary.premium_change.iloc[0] == pytest.approx(0, rel=0, abs=1e-12)
+
+
 def test_compare_premiums_reports_rejected_exposure_and_float_totals_for_no_quotes(tmp_path):
     document = _tariff_document(100.0, {}, {"zone": [("north", 1.0)]})
     before = _saved_plan(tmp_path / "before.json", document, {"zone": "north"}, 100.0)

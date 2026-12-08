@@ -146,6 +146,14 @@ Recorded on 2026-12-07 before M76 started:
     "Unreleased" heading, and its PR merges only after the 0.8.0 tag.
 15. The M76 interface details below are pinned for the frozen tests.
 
+Recorded on 2026-12-08 during M76, after its review:
+
+16. A change within 1e-10 % (a relative 1e-12, the agreement tolerance) is
+    `unchanged` in both the premium comparison and the tariff review. A pure
+    rebase can price a quote one floating-point step apart, and an exact-zero
+    rule then put every quote of a price-identical rebase in a band next to
+    0. The review's changed-row counts still count any difference.
+
 ## Standard terms
 
 M74 published the standard terms in the glossary, which owns them: the
@@ -327,8 +335,8 @@ Interface details (decision 15), following the existing formats:
   - `ratio` is the after period cost ÷ the before period cost. It is `NaN`
     when either version rejects the quote or the before period cost is zero.
   - `change_band` places (after − before) ÷ before × 100 in the review's
-    bands. A zero change is `"unchanged"`, and a zero before cost is
-    `"undefined (zero before)"`. The band is `None` unless both versions
+    bands. A zero change, within decision 16's tolerance, is `"unchanged"`,
+    and a zero before cost is `"undefined (zero before)"`. The band is `None` unless both versions
     price the quote.
 - `summary` has the overall row first, then the levels of each `by` column in
   the given order, each in order of first appearance. Its columns are `by` and

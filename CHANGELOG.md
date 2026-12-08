@@ -9,6 +9,9 @@
   gives Σ after ÷ Σ before − 1 at the pure-premium level, overall and for each
   level of the chosen columns, with counts of newly rejected and newly
   accepted quotes. The glossary defines the premium change.
+- Tariff review change bands now report a rate move within 1e-10 % (a relative
+  1e-12) as `unchanged` instead of placing it next to 0. Changed-row counts
+  still count any difference.
 
 ## 0.8.0
 

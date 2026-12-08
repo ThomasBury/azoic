@@ -288,7 +288,7 @@ its saved artifacts and environment; it contains record IDs and outcomes.
 | `calibration.csv` | Validation risk-decile calibration, exposure and available counts |
 | `segments.csv` | Raw segment levels on identical rows, totals, available counts, changed records and aggregate incumbent changes |
 | `temporal.csv` | Period totals, available counts and diagnostics within each partition; empty when no `time_col` is declared |
-| `rate_changes.csv` | Percentage-change bands, unchanged rows and explicitly undefined zero-incumbent cases, with counts/exposure and costs |
+| `rate_changes.csv` | Percentage-change bands, unchanged rows (moves within 1e-10 %) and explicitly undefined zero-incumbent cases, with counts/exposure and costs |
 | `mappings.csv`, `mapping_changes.csv` | Native preprocessing snapshots and before/after changes relative to the first candidate, including the types of missing and unseen destinations |
 | `factors.csv`, `factor_changes.csv`, `revision_history.csv` | Log-link GLM base and factors, including continuous log coefficients, changes relative to the first candidate, and recorded replacement reasons |
 
@@ -309,7 +309,9 @@ also show one-way plots for all of them. When a selection is supplied at generat
 time, the one-way plots focus on that selection. GBM/FSM candidates retain metrics
 and rate comparisons but have no multiplicative factor decomposition.
 Temporal tables are descriptive when the underlying split is random. Use change
-bands to describe rate movements. Claims of superiority require independent
+bands to describe rate movements. A band treats a move within 1e-10 % (a
+relative 1e-12) as unchanged, while changed-row counts in `totals.csv` and
+`segments.csv` count any difference. Claims of superiority require independent
 evidence.
 
 ### Record the review decision
@@ -1050,8 +1052,10 @@ rate and cost as `NaN` instead of stopping the comparison, so a renewal book
 can contain a level known to only one version. `ratio` is the after period
 cost divided by the before period cost. `change_band` uses the tariff review's
 bands: right-closed intervals with edges at −50, −20, −5, 0, 5, 20 and 50
-percent, `unchanged` for no change, and `undefined (zero before)` when the
-before cost is zero. The ratio is `NaN` and the band is `None` unless both
+percent, `unchanged` for a move within 1e-10 % (a relative 1e-12), and
+`undefined (zero before)` when the before cost is zero. The tolerance absorbs
+rounding in log-space scoring: a plan rebased to another base level can price
+a quote one floating-point step apart, and the band still reads `unchanged`. The ratio is `NaN` and the band is `None` unless both
 versions price the quote. Columns named in `by` follow, copied from the quotes.
 
 `summary` starts with the overall row, followed by one row for each level of
