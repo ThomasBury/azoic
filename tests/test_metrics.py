@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from azoic.metrics import (
+    _change_bands,
     calibration_table,
     double_lift_table,
     gini,
@@ -204,6 +205,19 @@ def test_op_ratio_value() -> None:
     y_pred = df["claim_amount"].to_numpy() / df["exposure"].to_numpy()
     w = df["exposure"].to_numpy()
     assert np.isclose(op_ratio(y_true, y_pred, w), 1.0)
+
+
+def test_change_bands_treat_rounding_level_moves_as_unchanged() -> None:
+    percentage = pd.Series([0.0, 1e-10, -1e-10, 1e-9, -1e-9, 5.0, -50.0, np.nan])
+    bands = _change_bands(percentage, "undefined").tolist()
+    assert bands[:3] == ["unchanged"] * 3
+    assert bands[3:7] == [
+        pd.Interval(0.0, 5.0),
+        pd.Interval(-5.0, 0.0),
+        pd.Interval(0.0, 5.0),
+        pd.Interval(-np.inf, -50.0),
+    ]
+    assert bands[7] == "undefined"
 
 
 def test_stability_table_matches_period_metrics_and_reconciles() -> None:

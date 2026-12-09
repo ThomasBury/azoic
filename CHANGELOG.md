@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Measure the premium change between two tariff plans with
+  `TariffPlan.compare_premiums`. It prices the same quotes with both versions,
+  records rejections instead of stopping at the first one, and reports
+  per-quote period-cost ratios in the tariff review's change bands. A summary
+  gives Σ after ÷ Σ before − 1 at the pure-premium level, overall and for each
+  level of the chosen columns, with counts of newly rejected and newly
+  accepted quotes. The glossary defines the premium change.
+- Tariff review change bands now report a rate move within 1e-10 % (a relative
+  1e-12) as `unchanged` instead of placing it next to 0. Changed-row counts
+  still count any difference.
+
 ## 0.8.0
 
 - Export a frozen tariff as `azoic.tariff.1` with `export_tariff_json`,

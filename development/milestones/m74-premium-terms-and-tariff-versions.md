@@ -136,6 +136,24 @@ Recorded on 2026-12-07 during M75:
     zero. Only the base rate can move to zero, so a change between positive
     values never reports `0`.
 
+Recorded on 2026-12-07 before M76 started:
+
+13. M76 is medium risk, with no plan challenge. Codex is at its usage limit
+    until 2026-12-10, so fresh, read-only Claude sessions write the frozen
+    acceptance tests and review at high effort. Both are same-provider work,
+    as in decision 11.
+14. M76 is built now on its own branch. Its changelog entry goes under a new
+    "Unreleased" heading, and its PR merges only after the 0.8.0 tag.
+15. The M76 interface details below are pinned for the frozen tests.
+
+Recorded on 2026-12-08 during M76, after its review:
+
+16. A change within 1e-10 % (a relative 1e-12, the agreement tolerance) is
+    `unchanged` in both the premium comparison and the tariff review. A pure
+    rebase can price a quote one floating-point step apart, and an exact-zero
+    rule then put every quote of a price-identical rebase in a band next to
+    0. The review's changed-row counts still count any difference.
+
 ## Standard terms
 
 M74 published the standard terms in the glossary, which owns them: the
@@ -301,6 +319,45 @@ After the 0.8.0 tag; the change is additive. Depends on M75.
    both modules can import without an import cycle.
 4. Replace the manual recipe in the operations guide, and add "premium change"
    to the glossary.
+
+Interface details (decision 15), following the existing formats:
+
+- `before.compare_premiums(after, quotes, *, exposure_col, by=())` treats the
+  calling plan as the before version, like `compare_versions`. `by` is one
+  column name or a sequence of names.
+- `per_quote` keeps the quote index and has these columns in order:
+  `before_rate`, `before_period_cost`, `before_outcome`, `before_reason`,
+  the same four `after_` columns, `ratio`, `change_band`, then the `by`
+  columns copied from `quotes`.
+  - A version's rate and period cost are `NaN` where it rejects the quote.
+    Its outcome is `"rate"` or `"reject"`. Its reason is the row scorer's
+    message for a rejection and `None` otherwise.
+  - `ratio` is the after period cost ÷ the before period cost. It is `NaN`
+    when either version rejects the quote or the before period cost is zero.
+  - `change_band` places (after − before) ÷ before × 100 in the review's
+    bands. A zero change, within decision 16's tolerance, is `"unchanged"`,
+    and a zero before cost is `"undefined (zero before)"`. The band is `None` unless both versions
+    price the quote.
+- `summary` has the overall row first, then the levels of each `by` column in
+  the given order, each in order of first appearance. Its columns are `by` and
+  `level` (both `None` on the overall row), `premium_level` (`"pure premium"`),
+  `priced_by_both`, `exposure_years`, `before_period_cost`,
+  `after_period_cost`, `premium_change`, `newly_rejected`, `newly_accepted`
+  and `rejected_by_both`.
+  - The count, exposure years and costs cover the quotes that both versions
+    price. `premium_change` is Σ after ÷ Σ before − 1, and `NaN` when
+    Σ before is zero.
+  - The four counts partition the row's quotes.
+  - `by` levels match by type and value, so `1`, `True` and `"1"` stay apart.
+    Missing values form one level.
+- These raise `ValueError` before any row is scored:
+  - a column required by either version, `exposure_col` or a `by` column
+    that is absent from `quotes`; the message names it;
+  - a repeated `by` name, or one that clashes with an output column;
+  - an `exposure_col` that is a predictor of either version;
+  - plans whose loss-basis currencies differ.
+- The band edges and the banding helper live in `metrics.py`, which both
+  `tariff.py` and `reporting.py` already import.
 
 **Done when:**
 

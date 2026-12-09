@@ -171,6 +171,19 @@ def op_ratio(y_true: ArrayLike, y_pred: ArrayLike, sample_weight: ArrayLike | No
     return float(observed_pp / pred_pp)
 
 
+def _change_bands(percentage: pd.Series, undefined: str) -> pd.Series:
+    """Band percentage changes at -50, -20, -5, 0, 5, 20 and 50, right-closed.
+
+    A change within 1e-10 % (a relative 1e-12, the tariff agreement tolerance)
+    is ``"unchanged"``, so rounding in log-space scoring, such as a rebased
+    plan's, never shows as a move. A missing percentage is ``undefined``. The
+    tariff review and the tariff plan premium comparison share these bands.
+    """
+    bands = pd.cut(percentage, [-np.inf, -50, -20, -5, 0, 5, 20, 50, np.inf]).astype(object)
+    bands = bands.where(percentage.abs() > 1e-10, "unchanged")
+    return bands.where(percentage.notna(), undefined)
+
+
 def _tweedie_scores(
     claim_amount: np.ndarray, prediction: np.ndarray, exposure: np.ndarray
 ) -> tuple[float, float]:

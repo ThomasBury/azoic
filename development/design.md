@@ -233,8 +233,21 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   applied before term factors. It equals the rate at the base levels with every
   numeric input at zero only while the base levels' factors are 1. Routing
   compares each predictor's ordered rules and typed destinations, independent
-  of step names and group-entry order. Pricing impact is measured by scoring the
-  same quotes with each saved plan; M76 plans a premium comparison.
+  of step names and group-entry order. `compare_premiums` measures the effect
+  on prices.
+- `TariffPlan.compare_premiums` prices the same quotes with both versions
+  through the row scorer behind `score`, and records each rejection and its
+  message instead of raising. It never fits and needs no claims data. A
+  missing column (named in the message), a repeated or clashing `by` name, an
+  exposure column that is a predictor, and different loss-basis currencies
+  raise before scoring. Per-quote ratios divide period costs. The premium
+  change is Σ after ÷ Σ before − 1 on quotes priced by both versions, at the
+  pure-premium level. `by` levels match by type and value. The tariff review
+  and the comparison share their change bands through `metrics._change_bands`;
+  only the undefined label differs (`zero incumbent` and `zero before`). A move
+  within 1e-10 % (a relative 1e-12, the agreement tolerance) is `unchanged`,
+  so rounding in log-space scoring, such as a rebase's, never shows as a move.
+  The review's changed-row counts still count any difference.
 
 ## Documentation, tutorial and packaged skills
 

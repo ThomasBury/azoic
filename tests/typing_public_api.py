@@ -74,6 +74,10 @@ def consumer(config: ExperimentConfig, frame: pd.DataFrame, flag: bool):
     )
     assert_type(TariffPlan.load(plan.save("plan.yaml")), TariffPlan)
     assert_type(plan.score(frame, exposure_col="years"), pd.DataFrame)
+    assert_type(
+        plan.compare_premiums(plan, frame, exposure_col="years", by="region"),
+        tuple[pd.DataFrame, pd.DataFrame],
+    )
     assert_type(plan.plan_id, str)
     revised_run, revised_models = revise_run(
         run, estimators, model="glm", replacements=[], df=frame

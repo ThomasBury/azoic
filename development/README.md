@@ -31,8 +31,8 @@ results and the exact next action in the checkpoint, then stop.
   Must pass before the 0.8.0 tag.
 - ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
-- ☐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
-  Requires M75.
+- ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
+  Requires M75. Its PR merges only after the 0.8.0 tag (plan decision 14).
 - ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
@@ -225,7 +225,132 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M75 version ratios and base levels — 2026-12-07
+## Latest checkpoint — M76 premium change between versions — 2026-12-09
+
+Branch `feat/m76-premium-change` from `main` at `59bdd0c`, where PR #38 merged
+M75. No `v0.8.0` tag exists. The maintainer chose, before work started:
+
+- risk tier medium, with no plan challenge (plan decision 13);
+- same-provider acceptance tests and review, because Codex is at its usage
+  limit until 2026-12-10 09:50 (decision 13; a probe on 2026-12-07 confirmed
+  the limit);
+- build now, put the changelog entry under "Unreleased", open a PR when the
+  gate passes, and merge only after the 0.8.0 tag (decision 14);
+- the interface details now pinned in the plan (decision 15).
+
+The start record is the review base, `b53903a`.
+
+Base checks: in a worktree at `b53903a`, Ruff and Ty passed, and pytest passed
+1,646 tests with four skips, two expected failures and 96 warnings. The one
+failure, `tests/test_init.py::test_downstream_public_typing`, came from Ty not
+finding the virtual environment from the worktree. It passed when rerun with
+the environment visible, so the base is green. Two earlier attempts at these
+steps were stopped by Claude Code because the machine ran low on memory; they
+ran again one at a time.
+
+A fresh `claude -p` session (high effort; Read, Grep and Glob, edits only to
+the new file, and `uv run pytest`) wrote
+`tests/test_premium_change_acceptance.py` from the plan and public interface
+only. It is frozen at `f3899d4`. On the base, 28 tests failed, each with
+`AttributeError` for the missing `compare_premiums`, and two passed: the
+review's band edges and the unchanged `score` and `score_with_trace` messages.
+The writer could not run Ruff, so the host checked the file: no lint or format
+change was needed. The writer left untested what the plan does not fix: band
+label text, the reason prefix, the value of the missing level, exposure
+errors, a `None` currency, and the error wording.
+
+Implementation (`5baa6a4`):
+
+- `TariffPlan.compare_premiums` returns `(per_quote, summary)` as pinned in
+  the plan. Both versions score each row through the row scorer behind
+  `score`, and a `ValueError` becomes a rejection with its message. Invalid
+  exposure is therefore a rejection by both versions, not a frame error.
+- `score` and `score_with_trace` now share the frame check and per-row
+  scorer with the comparison; their messages are unchanged.
+- `metrics._change_bands` holds the review's bands. The review uses it with
+  `undefined (zero incumbent)` and the comparison with
+  `undefined (zero before)`.
+- `by` levels are built before scoring, matched by `_category_key`, with all
+  missing values in one level. An unhashable `by` value raises `TypeError`
+  before scoring.
+- Summary sums are floats even for an empty quote frame; NumPy's weighted
+  `bincount` returns integers for empty input. A new regression in
+  `tests/test_tariff_plan.py` failed without the fix and passes with it. It
+  also covers exposure rejections.
+- Documentation: the operations guide replaces the manual recipe and adds a
+  section on the premium change; the glossary defines it; the design
+  contract, the API reference row and an "Unreleased" changelog entry
+  describe it. The guide-example test checks 75 → 50, a ratio of 2/3 and a
+  change of −1/3. The typing fixture and the distribution smoke call the
+  method.
+
+Checks on `5baa6a4`:
+
+- `uv run pytest tests/test_premium_change_acceptance.py`: 30 passed, and
+  `git diff f3899d4 -- tests/test_premium_change_acceptance.py` is empty.
+- `just check`: Ruff, Ty and 1,678 tests passed, with four skips, two
+  expected failures and 96 warnings (297 seconds).
+- `just docs-build` and `git diff --check` passed. Node 26.9.0 was on `PATH`,
+  so the tariff tests ran the Node agreement checks.
+- `uv build` produced the 0.8.0 wheel and sdist in a fresh directory. Fresh,
+  isolated Python 3.12 installs of each passed `tests/smoke_distribution.py`
+  outside the checkout, including `compare_premiums` on the saved YAML and
+  JSON plans, and `azoic --help`.
+
+Review 1 (same-provider, decision 13): a fresh `claude -p` session at high
+effort, read-only (Read, Grep, Glob, and `git diff`, `git log` and `git show`),
+given only the reviewer brief, the plan path, M76 and base `b53903a`, reviewed
+`21d6127`. It ran no tests or code. It found one minor issue and no others:
+
+- Confirmed: a price-identical rebase with factors that are not exact in
+  binary (base 100 with factors 1 and 3, against base 300 with 1 and 1/3)
+  put every quote in the band `(-5, 0]` instead of `unchanged`, because
+  log-space scoring prices the two versions one floating-point step apart
+  (premium change −1e-15). Reproduced before the fix. The maintainer chose
+  a tolerance for both the comparison and the tariff review (plan decision
+  16): `metrics._change_bands` treats a move within 1e-10 % (a relative
+  1e-12) as `unchanged`. Two new regressions failed before the fix and pass
+  with it: the band edges around the tolerance in `tests/test_metrics.py`,
+  and the reviewer's rebase pair in `tests/test_tariff_plan.py`. The guide,
+  the design contract, the changelog and the pinned band rule are updated.
+  The review's changed-row counts still count any difference. Fixed in
+  `11a6064`.
+
+Checks on `11a6064`: Ruff, Ty, `zensical build --strict` and
+`git diff --check` passed. `pytest` on the metrics, tariff-plan,
+tariff-review and frozen acceptance files passed 254 tests, and the frozen
+file is unchanged since `f3899d4`. The diff from `21d6127` adds only strict
+assertions. The full `just check` was stopped by Claude Code at 65% because
+the machine was low on memory. Every test up to then passed. After a
+restart, `just check` ran alone on `11a6064`: Ruff, Ty and 1,680 tests
+passed, with four skips, two expected failures and 96 warnings (268 seconds).
+
+Review 2 (same-provider, set up as review 1) reviewed `763ecab` against
+`b53903a` and found no defects. It confirmed that the tolerance matches
+decision 16 and that the review's changed-row counts still count any
+difference. Its one open point was the stopped full run, which the run
+above has since closed. Like review 1, it ran no code.
+
+Final checks on `763ecab`: `uv build` produced the 0.8.0 wheel and sdist,
+and fresh, isolated Python 3.12 installs of each passed
+`tests/smoke_distribution.py` outside the checkout and `azoic --help`.
+`git diff --check` passed, and the frozen acceptance file is unchanged since
+`f3899d4`.
+
+Deviations and residual risks:
+
+- Both reviews were same-provider (decision 13), not Codex. Neither ran
+  code; their evidence comes from reading the diff.
+- Decision 16 changes the tariff review's bands: a move within 1e-10 % now
+  reads `unchanged`. The changelog records it under "Unreleased".
+- Live agent trials and the Windows starter jobs were not run locally; CI
+  runs the starter jobs.
+
+Status: ☑ complete. Next: open the PR from `feat/m76-premium-change`. It
+merges only after the maintainer tags 0.8.0 (decision 14). No merge, tag or
+publication is authorized. M77 is the next milestone, in a new session.
+
+## Previous checkpoint — M75 version ratios and base levels — 2026-12-07
 
 Branch `feat/m75-version-ratios` from `main` at `d6644fe`, where PR #37 merged
 M74. The maintainer set the risk tier to medium (plan decision

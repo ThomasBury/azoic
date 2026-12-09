@@ -533,8 +533,60 @@ def test_operations_compare_versions_example(tmp_path, monkeypatch, capsys):
     assert route["changed"] is True
     assert route["before"][0]["mapping"]["closure"] == "left"
     assert route["after"][0]["mapping"]["closure"] == "right"
-    np.testing.assert_allclose(namespace["impact"].iloc[0], [75, 50, -25], rtol=1e-12, atol=0)
+    row = namespace["per_quote"].iloc[0]
+    np.testing.assert_allclose(
+        [row.before_period_cost, row.after_period_cost, row.ratio], [75, 50, 2 / 3], rtol=1e-12
+    )
+    assert row.change_band == pd.Interval(-50.0, -20.0)
+    overall = namespace["summary"].iloc[0]
+    assert overall.priced_by_both == 1
+    assert overall.premium_change == pytest.approx(-1 / 3, rel=1e-12, abs=0)
     assert '"changed": true' in capsys.readouterr().out
+
+
+def test_compare_premiums_reports_a_rebase_with_inexact_factors_as_unchanged(tmp_path):
+    before = _saved_plan(
+        tmp_path / "before.json",
+        _tariff_document(100.0, {}, {"grade": [("a", 1.0), ("b", 3.0)]}),
+        {"grade": "a"},
+        100.0,
+    )
+    after = _saved_plan(
+        tmp_path / "after.json",
+        _tariff_document(300.0, {}, {"grade": [("b", 1.0), ("a", 1 / 3)]}),
+        {"grade": "b"},
+        300.0,
+        version="2",
+    )
+    quotes = pd.DataFrame({"grade": ["a", "b"], "years": [1.0, 0.5]})
+    per_quote, summary = before.compare_premiums(after, quotes, exposure_col="years")
+    np.testing.assert_allclose(per_quote.ratio, 1, rtol=1e-12, atol=0)
+    assert per_quote.change_band.tolist() == ["unchanged", "unchanged"]
+    assert summary.premium_change.iloc[0] == pytest.approx(0, rel=0, abs=1e-12)
+
+
+def test_compare_premiums_reports_rejected_exposure_and_float_totals_for_no_quotes(tmp_path):
+    document = _tariff_document(100.0, {}, {"zone": [("north", 1.0)]})
+    before = _saved_plan(tmp_path / "before.json", document, {"zone": "north"}, 100.0)
+    after = _saved_plan(
+        tmp_path / "after.json", deepcopy(document), {"zone": "north"}, 100.0, version="2"
+    )
+    quotes = pd.DataFrame(
+        {"zone": ["north"] * 3, "years": pd.array([1.0, None, -1.0], dtype="Float64")}
+    )
+    per_quote, summary = before.compare_premiums(after, quotes, exposure_col="years")
+    assert per_quote.before_outcome.tolist() == ["rate", "reject", "reject"]
+    assert per_quote.before_reason.tolist() == per_quote.after_reason.tolist()
+    assert per_quote.before_reason.iloc[2] == "exposure column 'years' must be nonnegative"
+    assert summary.loc[0, ["priced_by_both", "rejected_by_both"]].tolist() == [1, 2]
+    assert summary.exposure_years.iloc[0] == 1.0
+
+    per_quote, summary = before.compare_premiums(after, quotes.iloc[:0], exposure_col="years")
+    assert per_quote.empty
+    costs = ["exposure_years", "before_period_cost", "after_period_cost", "premium_change"]
+    assert summary[costs].dtypes.tolist() == [np.dtype(float)] * 4
+    assert summary.loc[0, costs[:3]].tolist() == [0.0, 0.0, 0.0]
+    assert np.isnan(summary.premium_change.iloc[0])
 
 
 def test_standalone_tariff_reads_json_regardless_of_filename(exported, tmp_path):
