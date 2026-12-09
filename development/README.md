@@ -32,12 +32,13 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
-  Requires M75. Its PR merges only after the 0.8.0 tag (plan decision 14).
+  Requires M75. Merged in PR #39 and released in 0.8.0.
 - ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
-Hold the 0.8.0 tag until M74 and M75 pass. Tagging and publication still require
-explicit maintainer authorization.
+0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
+M74–M76. Tagging and publication still require explicit maintainer
+authorization.
 
 **Gated work.** Do not start these milestones until their trigger is recorded
 here. Finishing an earlier milestone is never a trigger.
