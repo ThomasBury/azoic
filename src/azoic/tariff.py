@@ -57,7 +57,7 @@ from yaml.composer import ComposerError
 import azoic
 from azoic.data import EXPOSURE_FLOOR, DatasetSpec
 from azoic.metrics import _change_bands, mean_tweedie_deviance
-from azoic.models import RiskGBM, RiskGLM
+from azoic.models import RiskGBM, RiskGLM, _pop_weight
 from azoic.preprocessing import AutoBinner, AutoGrouper, _category_codes, _category_key
 
 __all__ = [
@@ -71,6 +71,7 @@ __all__ = [
     "TariffScorer",
     "TariffPlan",
     "extract_tariff",
+    "most_exposed_levels",
     "apply_tariff",
     "recalibrate_for_total",
 ]
@@ -366,7 +367,7 @@ def _positive_exp(log_value, name):
     return value
 
 
-def extract_tariff(glm: RiskGLM, *, reference: dict[str, Hashable] | None = None) -> dict:
+def extract_tariff(glm: RiskGLM, *, reference: Mapping[str, Hashable] | None = None) -> dict:
     """Decompose a fitted ``RiskGLM`` into a multiplicative tariff structure.
 
     Returns a dict with keys:
@@ -436,6 +437,11 @@ def extract_tariff(glm: RiskGLM, *, reference: dict[str, Hashable] | None = None
 
     chosen_ref: dict[str, Hashable] = {}
     reference = dict(reference or {})
+    unknown = [feature for feature in reference if feature not in cat_levels]
+    if unknown:
+        raise ValueError(
+            f"reference features {unknown} are not categorical model inputs {list(cat_levels)}"
+        )
     for feat, levels in cat_levels.items():
         if feat in reference:
             ref = reference[feat]
@@ -475,6 +481,41 @@ def extract_tariff(glm: RiskGLM, *, reference: dict[str, Hashable] | None = None
         "categorical": categorical,
         "mapping": _mapping_frame(backend, cat_levels=cat_levels, reference=chosen_ref),
     }
+
+
+def most_exposed_levels(
+    estimator: RiskGLM | Pipeline, X: pd.DataFrame, exposure_col: str
+) -> dict[str, Hashable]:
+    """Return the typed level with the most exposure for each categorical model input.
+
+    ``X`` passes through the fitted native preprocessing, so the levels are the
+    model's bin and group labels. Keys follow the model's feature order, and
+    ties go to the earlier level in glum's level order. Pass the result as
+    ``reference=`` to an export or revision; exports never choose it
+    implicitly. Every row needs at least one day of exposure, and every
+    model-input level must be known to the model.
+    """
+    glm, _, _ = _workbook_parts(estimator)
+    if not isinstance(glm, RiskGLM) or not hasattr(glm, "backend_"):
+        raise ValueError("most_exposed_levels requires a fitted RiskGLM or supported GLM pipeline")
+    if len(X) == 0:
+        raise ValueError("most_exposed_levels requires at least one row")
+    _, exposure = _pop_weight(X, exposure_col, None, require_exposure=True)
+    inputs = _tariff_features(estimator, X[[c for c in estimator.feature_names_in_ if c in X]])
+    cat_levels = dict(getattr(glm.backend_, "categorical_levels_", {}) or {})
+    chosen = {}
+    for feature in glm.feature_names_in_:
+        if feature not in cat_levels:
+            continue
+        levels = list(cat_levels[feature])
+        codes = _category_codes(inputs[feature], levels)
+        if np.any(codes < 0):
+            raise ValueError(
+                f"most_exposed_levels: feature {feature!r} has missing or unseen model-input levels"
+            )
+        totals = np.bincount(codes, weights=exposure, minlength=len(levels))
+        chosen[feature] = levels[int(np.argmax(totals))]
+    return chosen
 
 
 def _mapping_frame(backend, *, cat_levels, reference) -> pd.DataFrame:
@@ -807,6 +848,7 @@ def revise_tariff(
     y: pd.Series | np.ndarray | None = None,
     exposure_col: str | None = None,
     recalibrate: bool = True,
+    reference: Mapping[str, Hashable] | None = None,
 ) -> RevisedTariff:
     """Copy a fitted tariff, replace factors with reasons and optionally recalibrate.
 
@@ -814,13 +856,23 @@ def revise_tariff(
     factors use level ``_per_unit``. Category levels retain their scalar types.
     Callers must declare the training population with X/aggregate y/exposure_col;
     workflow.revise_run verifies it against saved identity and train positions.
+
+    ``reference`` chooses typed base levels for categorical model inputs, as in
+    ``extract_tariff``; replacement factors are relative to them. The revision
+    records the full reference. Revising a revised tariff keeps its reference.
     """
     previous = model if isinstance(model, RevisedTariff) else None
+    if previous is not None and reference is not None:
+        raise ValueError("revised tariff reference is frozen; omit reference")
     source = deepcopy(model.source if isinstance(model, RevisedTariff) else model)
     glm, _, _ = _workbook_parts(source)
     if not isinstance(glm, RiskGLM):
         raise ValueError("revise_tariff requires a fitted RiskGLM or supported GLM pipeline")
-    tariff = deepcopy(previous.tariff) if previous is not None else extract_tariff(glm)
+    tariff = (
+        deepcopy(previous.tariff)
+        if previous is not None
+        else extract_tariff(glm, reference=reference)
+    )
     if previous is not None:
         tariff["base_rate"] = previous.revision["structural_base"]
     changes = deepcopy(previous.revision["changes"]) if previous is not None else []
@@ -897,6 +949,7 @@ def revise_tariff(
         "changes": changes,
         "structural_base": structural_base,
         "calibration": calibration,
+        "reference": deepcopy(tariff["reference"]),
     }
     return RevisedTariff(source, tariff, revision)
 
@@ -956,7 +1009,7 @@ def export_tariff(
     X: pd.DataFrame | None = None,
     y: pd.Series | np.ndarray | None = None,
     exposure_col: str | None = None,
-    reference: dict[str, Hashable] | None = None,
+    reference: Mapping[str, Hashable] | None = None,
     recalibrate: bool = True,
 ) -> Path:
     """Write a multiplicative-tariff xlsx from a fitted ``RiskGLM`` or pipeline.
@@ -2389,6 +2442,7 @@ def export_tariff_json(
     feature_units: Mapping[str, str],
     spec: DatasetSpec | None = None,
     model: str | None = None,
+    reference: Mapping[str, Hashable] | None = None,
 ) -> Path:
     """Write a standalone ``azoic.tariff.1`` bundle and return its tariff.json path.
 
@@ -2400,12 +2454,14 @@ def export_tariff_json(
     to seed the boundary and routing probes. Keep mixed categorical scalars
     in object-typed columns to preserve their types. ``spec`` supplies only
     descriptive loss-basis fields. ``model`` is an optional delivery label.
+    ``reference`` chooses typed base levels, as in ``extract_tariff``; prices
+    do not depend on it. A revised tariff keeps its recorded reference.
     ``out`` must be a new directory with an existing parent.
     """
     destination = Path(out)
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"tariff output already exists: {destination}")
-    source, glm, tariff, _, transforms = _tariff_export_parts(estimator)
+    source, glm, tariff, _, transforms = _tariff_export_parts(estimator, reference)
     raw_mappings = _raw_mappings(transforms)
     required = tariff["numeric"].keys() | tariff["categorical"].keys() | raw_mappings.keys()
     fit_names = getattr(source, "feature_names_in_", getattr(glm, "feature_names_in_", None))
@@ -2527,6 +2583,7 @@ def export_production(
     feature_units: Mapping[str, str],
     out: str | Path,
     format: Literal["bundle", "json"] = "bundle",
+    reference: Mapping[str, Hashable] | None = None,
 ) -> Path:
     """Deliver a frozen production GLM to a new directory.
 
@@ -2535,6 +2592,8 @@ def export_production(
     the standalone typed tariff and return the path to ``tariff.json``.
     ``cases`` must contain synthetic predictors only. Declare a unit for every
     predictor, including 'category' or 'dimensionless' where appropriate.
+    ``reference`` chooses typed base levels, as in ``extract_tariff``; a
+    revised candidate keeps its recorded reference.
     """
     from azoic.workflow import _validate_candidates, save_run
 
@@ -2558,10 +2617,11 @@ def export_production(
             feature_units=feature_units,
             spec=run.config.spec,
             model=model,
+            reference=reference,
         )
 
     revised = estimator if isinstance(estimator, RevisedTariff) else None
-    source, glm, tariff, upstream_mappings, transforms = _tariff_export_parts(estimator)
+    source, glm, tariff, upstream_mappings, transforms = _tariff_export_parts(estimator, reference)
     probes, raw_categories, numeric_inputs = _quote_probes(
         cases, run.feature_names, tariff, _raw_mappings(transforms)
     )
@@ -2590,6 +2650,7 @@ def export_production(
         "categorical_terms": [
             {
                 "feature": feature,
+                "reference": tariff["reference"][feature],
                 "levels": [{"level": level, "factor": factor} for level, factor in levels.items()],
             }
             for feature, levels in tariff["categorical"].items()

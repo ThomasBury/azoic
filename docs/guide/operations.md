@@ -570,6 +570,53 @@ comparisons accompany deviance, D², Gini, O/P, and portfolio totals.
     inputs. Do not silently map an unknown quote-time category into a factor.
     Resolve the data contract or publish an explicitly approved mapping first.
 
+### Choose base levels
+
+A categorical feature's base level is the level with factor 1; the base rate
+refers to it. Exports and revisions use the model's first level of each
+feature unless you pass `reference=`, a mapping from feature to typed level.
+The keys are the GLM's categorical inputs after preprocessing, so a binned or
+grouped feature takes a bin or group label. Moving a base level changes the
+base rate and every factor of that feature, but not the prices.
+
+```python
+from azoic import export_tariff_json, most_exposed_levels
+
+reference = most_exposed_levels(fitted_glm, development, "exposure")
+path = export_tariff_json(
+    fitted_glm,
+    "typed-tariff",
+    cases=synthetic_cases,
+    feature_units={"driver_age": "years", "region": "category"},
+    reference=reference,
+)
+```
+
+`most_exposed_levels` passes the frame through the fitted preprocessing and
+returns, for each categorical model input, the level with the most exposure.
+Ties go to the earlier level in the model's order. Every row needs at least
+one day of exposure and a level the model knows. Exports never choose these
+levels for you.
+
+`extract_tariff`, `export_tariff`, `export_tariff_json`, `export_production`
+(both formats), `revise_tariff` and `revise_run` accept `reference=`. A
+feature you leave out keeps the model's first level. A key that is not a
+categorical model input, a level the feature does not have, or a level of
+another type raises `ValueError` before anything is written: `1`, `"1"` and
+`True` are different levels.
+
+A revision fixes its reference. Replacement factors are relative to it, so the
+same replacement under two references gives different prices. The revision
+evidence records the full reference in `revision["reference"]`, and a
+production refit applies it again. Revising or exporting a revised tariff
+rejects `reference=`. Revisions saved by Azoic 0.8.0 have no recorded
+reference and keep the model's first levels. In the production bundle,
+`specification.json` records each categorical term's `reference`, and the
+workbook's `mappings` sheet shows it as `reference_level`.
+
+The CLI always uses the model's first levels, because it has no typed input
+for a level. Choose other base levels in Python.
+
 ## Score an outcome-free frame
 
 Fitted workflow pipelines do not need outcome columns at prediction time.
@@ -814,9 +861,10 @@ apply only to the workbook handoff.
 Read the loss basis, annual base rate and factors from `tariff.json`.
 Numeric terms list log coefficients. Each categorical term records its typed
 `reference`, the base level that the base rate refers to, and gives each
-typed level a multiplicative factor. Export uses the first model level of
-each feature as the reference. A revision keeps that reference even when it
-changes the level's factor.
+typed level a multiplicative factor. Export uses the model's first level of
+each feature as the reference unless you
+[choose base levels](#choose-base-levels). A revision keeps its reference even
+when it changes the level's factor.
 
 ```python
 import json

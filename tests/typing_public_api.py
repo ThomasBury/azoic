@@ -1,5 +1,6 @@
 """Downstream typing consumer, checked by test_init; never executed."""
 
+from collections.abc import Hashable
 from pathlib import Path
 from typing import Any, assert_type
 
@@ -29,6 +30,7 @@ from azoic import (
     load_run,
     log_run,
     model_card,
+    most_exposed_levels,
     refit_production,
     revise_run,
     revise_tariff,
@@ -79,6 +81,7 @@ def consumer(config: ExperimentConfig, frame: pd.DataFrame, flag: bool):
         tuple[pd.DataFrame, pd.DataFrame],
     )
     assert_type(plan.plan_id, str)
+    assert_type(most_exposed_levels(RiskGLM(), frame, "years"), dict[str, Hashable])
     revised_run, revised_models = revise_run(
         run, estimators, model="glm", replacements=[], df=frame
     )

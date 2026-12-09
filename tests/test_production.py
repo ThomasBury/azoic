@@ -534,6 +534,41 @@ def test_revisions_reapply_latest_factor_and_calibrate_once(journey):
         revise_run(production, fitted, model="glm", df=full, replacements=[])
 
 
+def test_refit_of_a_revision_without_recorded_reference_keeps_first_levels(journey, monkeypatch):
+    import azoic.workflow
+    from azoic.tariff import extract_tariff
+
+    full, development, _, run, models = journey
+    first = extract_tariff(models["glm"].named_steps["model"])["reference"]
+    level = list(extract_tariff(models["glm"].named_steps["model"])["categorical"]["region"])[1]
+    revise = azoic.workflow.revise_tariff
+
+    def revise_as_in_080(*args, **kwargs):
+        revised = revise(*args, **kwargs)
+        del revised.revision["reference"]
+        return revised
+
+    monkeypatch.setattr(azoic.workflow, "revise_tariff", revise_as_in_080)
+    run, models = revise_run(
+        run,
+        models,
+        model="glm",
+        df=development,
+        replacements=[{"feature": "region", "level": level, "factor": 1.2, "reason": "Approved"}],
+    )
+    monkeypatch.undo()
+    assert "reference" not in run.models["glm"].revision
+
+    run, models = evaluated((*journey[:3], run, models))
+    production, fitted = refit_production(run, models, df=full, rationale="Approved")
+    recorded = production.models["glm"].revision["reference"]
+    assert recorded == fitted["glm"].revision["reference"]
+    assert {key: (type(value), value) for key, value in recorded.items()} == {
+        key: (type(value), value) for key, value in first.items()
+    }
+    assert fitted["glm"].tariff["categorical"]["region"][level] == 1.2
+
+
 def test_saved_evaluation_refit_and_handoff_fresh_process(journey, tmp_path):
     full, _, _, _, _ = journey
     run, models = evaluated(journey)

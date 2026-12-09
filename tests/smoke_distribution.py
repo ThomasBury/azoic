@@ -332,13 +332,22 @@ with tempfile.TemporaryDirectory() as folder:
         evaluated, estimators, df=full, rationale="Installed refit"
     )
     assert not production.final_evaluation and production.n_test == 0
+    reference = azoic.most_exposed_levels(fitted["glm"], full, "e")
     path = azoic.export_production(
         production,
         fitted,
         cases=pd.DataFrame({"x": [1.0, 3.0], "level": [2, 1], "flag": [True, False]}),
         feature_units={"x": "dimensionless", "level": "category", "flag": "category"},
         out=directory / "bundle",
+        reference=reference,
     )
+    recorded = {
+        term["feature"]: term["reference"]
+        for term in json.loads(path.read_text(encoding="utf-8"))["categorical_terms"]
+    }
+    assert [(k, type(v), v) for k, v in recorded.items()] == [
+        (k, type(v), v) for k, v in reference.items()
+    ]
     subprocess.run([sys.executable, str(path.parent / "score.py")], cwd=directory, check=True)
     full[["id", "x", "level", "flag", "e"]].to_parquet(directory / "input.parquet")
     subprocess.run(

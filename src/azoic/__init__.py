@@ -58,6 +58,7 @@ if TYPE_CHECKING:
     from .tariff import export_tariff_json as export_tariff_json
     from .tariff import extract_tariff as extract_tariff
     from .tariff import load_tariff_json as load_tariff_json
+    from .tariff import most_exposed_levels as most_exposed_levels
     from .tariff import recalibrate_for_total as recalibrate_for_total
     from .tariff import revise_tariff as revise_tariff
     from .tune import TuneResult as TuneResult
@@ -147,6 +148,7 @@ _EXPORTS = {
             "TariffPlan",
             "export_production",
             "extract_tariff",
+            "most_exposed_levels",
             "apply_tariff",
             "recalibrate_for_total",
             "RevisedTariff",

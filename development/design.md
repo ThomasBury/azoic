@@ -183,9 +183,16 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   Tags distinguish boolean, integer, float and text values. Integers use
   decimal strings. The base already includes any recorded revision calibration.
   Each categorical term records its typed `reference`, the base level that the
-  base rate refers to: glum's first model level for every export path,
-  including pipelines, revisions and distilled students. A revision keeps its
-  reference even when it changes that level's factor.
+  base rate refers to: glum's first model level unless the caller passes
+  `reference=`, a typed level per categorical model input, on any export or
+  revision path. `most_exposed_levels` proposes one; export never chooses it.
+  Unknown features, absent levels and type mismatches raise before writing.
+  A revision records its full reference in the revision evidence, its
+  replacement factors are relative to it, and a production refit reapplies
+  it; revising or exporting a revision rejects a new reference. A revision
+  keeps its reference even when it changes that level's factor. The
+  production bundle's `specification.json` records the same typed reference
+  as the workbook's `reference_level`. The CLI keeps glum's first levels.
   Keep the fitted object, Run configuration, paths and membership in the audit
   workflow. Preserve categorical scalar types when scoring raw probes against
   the frozen fit. Supply synthetic placeholders for any pass-through columns
