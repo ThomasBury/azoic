@@ -241,8 +241,58 @@ this branch.
 Base checks on `e867cb5`: `just check` passed Ruff, Ty and 1,680 tests, with
 four skips, two expected failures and 96 warnings (279 seconds).
 
-Status: ◐ in progress. Next: commit this start record, which is the review
-base, then have a fresh Claude session write the frozen acceptance tests.
+The start record is the review base, `4448521`.
+
+A fresh `claude -p` session (high effort; Read, Grep and Glob, edits only to
+the new file, and `uv run pytest`) wrote
+`tests/test_base_level_acceptance.py`, 114 tests, from the plan and public
+interface only. The host applied `ruff format` to one line, then froze it at
+`4d243e0`. On the base, 90 tests failed and one errored, each because M77
+was missing: the `reference` keyword, `most_exposed_levels`, rejection of
+unknown keys, or the recorded reference. 23 passed: behaviour M77 keeps, such
+as the existing type checks and workbook price invariance. The writer left
+untested: a revision saved by 0.8.0 without a reference, an empty
+`reference={}` for a revised tariff, a missing exposure column in the helper,
+and an unseen raw level that a grouper routes to a group.
+
+Implementation (`059f182`):
+
+- `export_tariff_json`, `export_production` (both formats), `revise_tariff`
+  and `revise_run` take `reference=`. `extract_tariff` rejects keys that are
+  not categorical model inputs, so every path does.
+- `revise_tariff` extracts with the reference before applying replacements
+  and records the full map in `revision["reference"]`. Revising a revision
+  with `reference=` raises, as exporting one already did; `{}` counts as a
+  reference there too. `refit_production` passes
+  `revision.get("reference")`, so a 0.8.0 revision keeps glum's first levels.
+- The bundle's `specification.json` adds a plain typed `reference` to each
+  categorical term, in the same scalar form as its levels.
+- `most_exposed_levels` validates exposure with `_pop_weight`, matches levels
+  by type with `_category_codes`, rejects missing or unseen levels, and
+  takes the first maximum of the exposure sums.
+- Two regressions cover the writer's gaps: the refit of a revision without a
+  recorded reference (it failed when the fallback was removed), and a
+  missing exposure column in the helper.
+- Documentation: a "Choose base levels" section in the operations guide, the
+  design contract, the API reference row and an "Unreleased" changelog
+  entry. The typing fixture and the distribution smoke call the helper; the
+  smoke checks the bundle's recorded reference.
+
+Checks on `059f182`:
+
+- `uv run pytest tests/test_base_level_acceptance.py`: 114 passed, and
+  `git diff 4d243e0 -- tests/test_base_level_acceptance.py` is empty.
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (293 seconds).
+- `just docs-build` and `git diff --check` passed. Node 26.9.0 was on `PATH`,
+  so the tariff tests and the frozen tests ran the Node reader.
+- `uv build` produced the wheel and sdist in a fresh directory. Fresh,
+  isolated Python 3.12 installs of each passed `tests/smoke_distribution.py`
+  outside the checkout and `azoic --help`.
+
+Status: ◐ in progress. Next: after Codex's limit resets on 2026-12-10 at
+09:50, run its read-only review at high effort against base `4448521`
+(decision 18), adjudicate, then open the PR if the gate passes.
 
 ## Previous checkpoint — M76 premium change between versions — 2026-12-09
 
