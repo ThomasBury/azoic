@@ -33,7 +33,7 @@ results and the exact next action in the checkpoint, then stop.
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75. Merged in PR #39 and released in 0.8.0.
-- ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
+- ◐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
@@ -226,7 +226,25 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M76 premium change between versions — 2026-12-09
+## Latest checkpoint — M77 base levels on every export path — 2026-12-09
+
+Branch `feat/m77-base-levels` from `e867cb5`, the merge of PR #39, which is
+tagged `v0.8.0` and released. `f238c2f` records M76 as released in 0.8.0:
+the tag included it, but the changelog still listed it under "Unreleased".
+
+Maintainer choices before work (plan decisions 17–19): medium risk with no
+plan challenge; same-provider frozen tests now and a Codex review after its
+usage limit resets on 2026-12-10; the interface pinned in the plan, with
+unknown `reference` keys rejected on every path; the 0.8.0 records fixed on
+this branch.
+
+Base checks on `e867cb5`: `just check` passed Ruff, Ty and 1,680 tests, with
+four skips, two expected failures and 96 warnings (279 seconds).
+
+Status: ◐ in progress. Next: commit this start record, which is the review
+base, then have a fresh Claude session write the frozen acceptance tests.
+
+## Previous checkpoint — M76 premium change between versions — 2026-12-09
 
 Branch `feat/m76-premium-change` from `main` at `59bdd0c`, where PR #38 merged
 M75. No `v0.8.0` tag exists. The maintainer chose, before work started:
