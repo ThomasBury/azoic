@@ -31,7 +31,7 @@ results and the exact next action in the checkpoint, then stop.
   Must pass before the 0.8.0 tag.
 - ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
-- ◐ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
+- ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75. Its PR merges only after the 0.8.0 tag (plan decision 14).
 - ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
@@ -225,7 +225,7 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M76 premium change between versions — 2026-12-07
+## Latest checkpoint — M76 premium change between versions — 2026-12-09
 
 Branch `feat/m76-premium-change` from `main` at `59bdd0c`, where PR #38 merged
 M75. No `v0.8.0` tag exists. The maintainer chose, before work started:
@@ -321,13 +321,34 @@ Checks on `11a6064`: Ruff, Ty, `zensical build --strict` and
 tariff-review and frozen acceptance files passed 254 tests, and the frozen
 file is unchanged since `f3899d4`. The diff from `21d6127` adds only strict
 assertions. The full `just check` was stopped by Claude Code at 65% because
-the machine was low on memory. Every test up to then passed, but the full
-run is not complete.
+the machine was low on memory. Every test up to then passed. After a
+restart, `just check` ran alone on `11a6064`: Ruff, Ty and 1,680 tests
+passed, with four skips, two expected failures and 96 warnings (268 seconds).
 
-Status: ◐ in progress. Next: with enough free memory, rerun `just check`
-alone, then the second same-provider review of the branch against base
-`b53903a` (the fix is material). Then mark M76 ☑ if the gate passes, and
-open the PR, which merges only after the 0.8.0 tag.
+Review 2 (same-provider, set up as review 1) reviewed `763ecab` against
+`b53903a` and found no defects. It confirmed that the tolerance matches
+decision 16 and that the review's changed-row counts still count any
+difference. Its one open point was the stopped full run, which the run
+above has since closed. Like review 1, it ran no code.
+
+Final checks on `763ecab`: `uv build` produced the 0.8.0 wheel and sdist,
+and fresh, isolated Python 3.12 installs of each passed
+`tests/smoke_distribution.py` outside the checkout and `azoic --help`.
+`git diff --check` passed, and the frozen acceptance file is unchanged since
+`f3899d4`.
+
+Deviations and residual risks:
+
+- Both reviews were same-provider (decision 13), not Codex. Neither ran
+  code; their evidence comes from reading the diff.
+- Decision 16 changes the tariff review's bands: a move within 1e-10 % now
+  reads `unchanged`. The changelog records it under "Unreleased".
+- Live agent trials and the Windows starter jobs were not run locally; CI
+  runs the starter jobs.
+
+Status: ☑ complete. Next: open the PR from `feat/m76-premium-change`. It
+merges only after the maintainer tags 0.8.0 (decision 14). No merge, tag or
+publication is authorized. M77 is the next milestone, in a new session.
 
 ## Previous checkpoint — M75 version ratios and base levels — 2026-12-07
 
