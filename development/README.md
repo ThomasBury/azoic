@@ -311,8 +311,16 @@ Deviations and residual risks:
 
 Status: ☑ complete. Next: push `feat/m77-base-levels` and open its PR once
 the maintainer authorizes it. No merge, tag or publication is authorized.
-M74–M77 are all done; M78–M81 stay gated, and the plan's cross-milestone
-review of the full diff from its original base is still to run.
+M74–M77 are all done, and M78–M81 stay gated.
+
+Plan review after the last scheduled milestone: a read-only Codex review at
+high effort of `ec11c05...ae4418a` against the plan, looking for duplicated
+abstractions, interface drift and end-to-end behaviour across export,
+revision, refit, plans and both comparisons, reported no findings. Its log
+shows it read the plan, this page, the source and test diffs, the Node
+reader and smoke, and searched for leftover "technical" wording. It ran no
+code. The full suite last ran on `059f182`, whose code equals this branch's:
+later commits change only this page. PR #40 is open for M77.
 
 ## Previous checkpoint — M76 premium change between versions — 2026-12-09
 
