@@ -33,7 +33,7 @@ results and the exact next action in the checkpoint, then stop.
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
   Requires M75. Merged in PR #39 and released in 0.8.0.
-- ◐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
+- ☑ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
@@ -226,7 +226,7 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M77 base levels on every export path — 2026-12-09
+## Latest checkpoint — M77 base levels on every export path — 2026-12-10
 
 Branch `feat/m77-base-levels` from `e867cb5`, the merge of PR #39, which is
 tagged `v0.8.0` and released. `f238c2f` records M76 as released in 0.8.0:
@@ -290,9 +290,29 @@ Checks on `059f182`:
   isolated Python 3.12 installs of each passed `tests/smoke_distribution.py`
   outside the checkout and `azoic --help`.
 
-Status: ◐ in progress. Next: after Codex's limit resets on 2026-12-10 at
-09:50, run its read-only review at high effort against base `4448521`
-(decision 18), adjudicate, then open the PR if the gate passes.
+Review (cross-provider, decision 18): after its limit reset, `codex exec -s
+read-only -c model_reasoning_effort=high`, given only the reviewer brief, the
+plan path, M77 and base `4448521`, reviewed `8692dce` and reported no
+findings. Its log shows it read the full diff, the changed `tariff.py` and
+`workflow.py` paths, the frozen tests, the M77 plan section, the design
+contract and the smoke diff. It ran no tests or code, its report lists no
+checked items, and it consulted its own memory notes from earlier Azoic
+sessions, so it was not wholly fresh.
+
+Deviations and residual risks:
+
+- The frozen tests were same-provider (decision 18); the review was Codex.
+- `reference={}` counts as a reference for a revised tariff and is rejected;
+  the plan does not settle it and no test pins it.
+- An unseen raw level that a grouper routes to a group is counted in that
+  group by `most_exposed_levels`; no test pins it.
+- The CLI still uses glum's first levels (plan item 3). Live agent trials and
+  the Windows starter jobs were not run locally.
+
+Status: ☑ complete. Next: push `feat/m77-base-levels` and open its PR once
+the maintainer authorizes it. No merge, tag or publication is authorized.
+M74–M77 are all done; M78–M81 stay gated, and the plan's cross-milestone
+review of the full diff from its original base is still to run.
 
 ## Previous checkpoint — M76 premium change between versions — 2026-12-09
 
