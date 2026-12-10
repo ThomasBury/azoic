@@ -154,6 +154,17 @@ Recorded on 2026-12-08 during M76, after its review:
     rule then put every quote of a price-identical rebase in a band next to
     0. The review's changed-row counts still count any difference.
 
+Recorded on 2026-12-09 before M77 started, after the 0.8.0 release:
+
+17. M77 is medium risk, with no plan challenge.
+18. A fresh, read-only Claude session writes the M77 frozen acceptance tests
+    (same-provider, as in decision 13). Codex reviews at high effort after
+    its usage limit resets on 2026-12-10.
+19. The M77 interface details below are pinned for the frozen tests. A
+    `reference` key that is not a categorical model input is rejected on
+    every path, including `extract_tariff` and `export_tariff`, which
+    ignored it until now.
+
 ## Standard terms
 
 M74 published the standard terms in the glossary, which owns them: the
@@ -390,6 +401,33 @@ After the 0.8.0 tag; the change is additive. Depends on M75.
    implicitly.
 3. Leave the CLI unchanged until a typed input format is designed. Document the
    Python route in the operations guide.
+
+Interface details (decision 19):
+
+- `reference: Mapping[str, Hashable] | None = None` is keyword-only on
+  `export_tariff_json`, `export_production` (both formats), `revise_tariff`
+  and `revise_run`, as it already is on `extract_tariff` and `export_tariff`.
+  Keys are categorical model inputs: the GLM's categorical features after
+  preprocessing, whose levels are bin or group labels. A feature left out
+  keeps glum's first level.
+- A key that is not a categorical model input, a level the feature does not
+  have, or a level of another type (`1`, `"1"` and `True` differ) raises
+  `ValueError` before anything is written.
+- `RevisedTariff.revision["reference"]`, and so the run's revision evidence,
+  holds the full `{feature: level}` map, defaults included. Revising a
+  `RevisedTariff` again, or exporting one, rejects `reference`: the earlier
+  choice is kept. `refit_production` passes `revision["reference"]` again; a
+  revision saved by 0.8.0 without it keeps glum's first levels.
+- In the production bundle, each `categorical_terms` entry of
+  `specification.json` gains the typed `reference`, an additive change to
+  `azoic.production.1`. The workbook `mappings` sheet keeps
+  `reference_level` as `str(level)`.
+- `most_exposed_levels(estimator, X, exposure_col) -> dict[str, Hashable]` is
+  exported from `azoic.tariff` and `azoic`. It accepts a fitted `RiskGLM` or
+  a native GLM pipeline and returns one level per categorical model input,
+  in the model's feature order. Exposure follows actuarial rule 12. A level
+  the model has not seen, or an empty `X`, raises `ValueError`. Ties go to
+  the earlier level in glum's level order.
 
 **Done when:**
 

@@ -32,12 +32,13 @@ results and the exact next action in the checkpoint, then stop.
 - ☑ [M75 — Report version changes as ratios and record base levels](milestones/m74-premium-terms-and-tariff-versions.md#m75-report-version-changes-as-ratios-and-record-base-levels).
   Must pass before the 0.8.0 tag; changes unreleased formats.
 - ☑ [M76 — Measure the premium change between two versions](milestones/m74-premium-terms-and-tariff-versions.md#m76-measure-the-premium-change-between-two-versions).
-  Requires M75. Its PR merges only after the 0.8.0 tag (plan decision 14).
-- ☐ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
+  Requires M75. Merged in PR #39 and released in 0.8.0.
+- ☑ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
 
-Hold the 0.8.0 tag until M74 and M75 pass. Tagging and publication still require
-explicit maintainer authorization.
+0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
+M74–M76. Tagging and publication still require explicit maintainer
+authorization.
 
 **Gated work.** Do not start these milestones until their trigger is recorded
 here. Finishing an earlier milestone is never a trigger.
@@ -225,7 +226,103 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M76 premium change between versions — 2026-12-09
+## Latest checkpoint — M77 base levels on every export path — 2026-12-10
+
+Branch `feat/m77-base-levels` from `e867cb5`, the merge of PR #39, which is
+tagged `v0.8.0` and released. `f238c2f` records M76 as released in 0.8.0:
+the tag included it, but the changelog still listed it under "Unreleased".
+
+Maintainer choices before work (plan decisions 17–19): medium risk with no
+plan challenge; same-provider frozen tests now and a Codex review after its
+usage limit resets on 2026-12-10; the interface pinned in the plan, with
+unknown `reference` keys rejected on every path; the 0.8.0 records fixed on
+this branch.
+
+Base checks on `e867cb5`: `just check` passed Ruff, Ty and 1,680 tests, with
+four skips, two expected failures and 96 warnings (279 seconds).
+
+The start record is the review base, `4448521`.
+
+A fresh `claude -p` session (high effort; Read, Grep and Glob, edits only to
+the new file, and `uv run pytest`) wrote
+`tests/test_base_level_acceptance.py`, 114 tests, from the plan and public
+interface only. The host applied `ruff format` to one line, then froze it at
+`4d243e0`. On the base, 90 tests failed and one errored, each because M77
+was missing: the `reference` keyword, `most_exposed_levels`, rejection of
+unknown keys, or the recorded reference. 23 passed: behaviour M77 keeps, such
+as the existing type checks and workbook price invariance. The writer left
+untested: a revision saved by 0.8.0 without a reference, an empty
+`reference={}` for a revised tariff, a missing exposure column in the helper,
+and an unseen raw level that a grouper routes to a group.
+
+Implementation (`059f182`):
+
+- `export_tariff_json`, `export_production` (both formats), `revise_tariff`
+  and `revise_run` take `reference=`. `extract_tariff` rejects keys that are
+  not categorical model inputs, so every path does.
+- `revise_tariff` extracts with the reference before applying replacements
+  and records the full map in `revision["reference"]`. Revising a revision
+  with `reference=` raises, as exporting one already did; `{}` counts as a
+  reference there too. `refit_production` passes
+  `revision.get("reference")`, so a 0.8.0 revision keeps glum's first levels.
+- The bundle's `specification.json` adds a plain typed `reference` to each
+  categorical term, in the same scalar form as its levels.
+- `most_exposed_levels` validates exposure with `_pop_weight`, matches levels
+  by type with `_category_codes`, rejects missing or unseen levels, and
+  takes the first maximum of the exposure sums.
+- Two regressions cover the writer's gaps: the refit of a revision without a
+  recorded reference (it failed when the fallback was removed), and a
+  missing exposure column in the helper.
+- Documentation: a "Choose base levels" section in the operations guide, the
+  design contract, the API reference row and an "Unreleased" changelog
+  entry. The typing fixture and the distribution smoke call the helper; the
+  smoke checks the bundle's recorded reference.
+
+Checks on `059f182`:
+
+- `uv run pytest tests/test_base_level_acceptance.py`: 114 passed, and
+  `git diff 4d243e0 -- tests/test_base_level_acceptance.py` is empty.
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (293 seconds).
+- `just docs-build` and `git diff --check` passed. Node 26.9.0 was on `PATH`,
+  so the tariff tests and the frozen tests ran the Node reader.
+- `uv build` produced the wheel and sdist in a fresh directory. Fresh,
+  isolated Python 3.12 installs of each passed `tests/smoke_distribution.py`
+  outside the checkout and `azoic --help`.
+
+Review (cross-provider, decision 18): after its limit reset, `codex exec -s
+read-only -c model_reasoning_effort=high`, given only the reviewer brief, the
+plan path, M77 and base `4448521`, reviewed `8692dce` and reported no
+findings. Its log shows it read the full diff, the changed `tariff.py` and
+`workflow.py` paths, the frozen tests, the M77 plan section, the design
+contract and the smoke diff. It ran no tests or code, its report lists no
+checked items, and it consulted its own memory notes from earlier Azoic
+sessions, so it was not wholly fresh.
+
+Deviations and residual risks:
+
+- The frozen tests were same-provider (decision 18); the review was Codex.
+- `reference={}` counts as a reference for a revised tariff and is rejected;
+  the plan does not settle it and no test pins it.
+- An unseen raw level that a grouper routes to a group is counted in that
+  group by `most_exposed_levels`; no test pins it.
+- The CLI still uses glum's first levels (plan item 3). Live agent trials and
+  the Windows starter jobs were not run locally.
+
+Status: ☑ complete. Next: push `feat/m77-base-levels` and open its PR once
+the maintainer authorizes it. No merge, tag or publication is authorized.
+M74–M77 are all done, and M78–M81 stay gated.
+
+Plan review after the last scheduled milestone: a read-only Codex review at
+high effort of `ec11c05...ae4418a` against the plan, looking for duplicated
+abstractions, interface drift and end-to-end behaviour across export,
+revision, refit, plans and both comparisons, reported no findings. Its log
+shows it read the plan, this page, the source and test diffs, the Node
+reader and smoke, and searched for leftover "technical" wording. It ran no
+code. The full suite last ran on `059f182`, whose code equals this branch's:
+later commits change only this page. PR #40 is open for M77.
+
+## Previous checkpoint — M76 premium change between versions — 2026-12-09
 
 Branch `feat/m76-premium-change` from `main` at `59bdd0c`, where PR #38 merged
 M75. No `v0.8.0` tag exists. The maintainer chose, before work started:

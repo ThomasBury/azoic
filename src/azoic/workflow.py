@@ -23,7 +23,7 @@ import platform
 import stat
 import tempfile
 import warnings
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
@@ -583,12 +583,15 @@ def revise_run(
     replacements: list[dict],
     df: pd.DataFrame,
     recalibrate: bool = True,
+    reference: Mapping[str, Hashable] | None = None,
 ) -> tuple[Run, dict[str, RiskGLM | RiskGBM | FrequencySeverityModel | Pipeline | RevisedTariff]]:
     """Revise a saved GLM candidate without fitting, on its recorded development split.
 
     Mapping changes belong in a new config/fit first. This operation changes
     factors only, recomputes development diagnostics and leaves the original
     Run/estimators intact. Supply the original full fingerprinted development df.
+    ``reference`` chooses typed base levels as in ``revise_tariff``; the revision
+    evidence records it and a production refit reuses it.
     """
     if run.production or run.final_evaluation:
         raise ValueError(
@@ -613,6 +616,7 @@ def revise_run(
         y=train[run.config.spec.target],
         exposure_col=run.config.spec.exposure,
         recalibrate=recalibrate,
+        reference=reference,
     )
     revised_tariff.revision["data_fingerprint"] = run.data_fingerprint
     revised_tariff.revision["calibration_population"] = "recorded training rows"
@@ -1340,6 +1344,7 @@ def refit_production(
             y=df[run.config.spec.target],
             exposure_col=run.config.spec.exposure,
             recalibrate=selected.revision["calibration"]["applied"],
+            reference=selected.revision.get("reference"),
         )
         fitted.revision["calibration_population"] = "full production training portfolio"
         fitted.revision["data_fingerprint"] = _data_fingerprint(df)

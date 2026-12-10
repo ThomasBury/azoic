@@ -1919,3 +1919,16 @@ def test_distillation_preserves_generic_transforms_and_passthrough(tmp_path):
     with pytest.raises(ValueError, match="unsupported preprocessing step 'scale'"):
         export_tariff(student, tmp_path / "unsupported.xlsx", recalibrate=False)
     assert not list(tmp_path.iterdir())
+
+
+def test_most_exposed_levels_requires_the_exposure_column():
+    from azoic.tariff import most_exposed_levels
+
+    frame = make_synthetic_portfolio(n=300, seed=7)
+    X = frame[["driver_age", "region", "exposure"]]
+    glm = RiskGLM(family="poisson", link="log", exposure_col="exposure").fit(
+        X, frame.claim_count / frame.exposure
+    )
+    assert set(most_exposed_levels(glm, X, "exposure")) == {"region"}
+    with pytest.raises(ValueError, match="exposure"):
+        most_exposed_levels(glm, X.drop(columns="exposure"), "exposure")

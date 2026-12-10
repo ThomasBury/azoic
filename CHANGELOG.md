@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Choose the base level of each categorical feature on every export and
+  revision path with `reference=`: `export_tariff_json`, `export_production`
+  in both formats, `revise_tariff` and `revise_run`, as already on
+  `extract_tariff` and `export_tariff`. Prices do not change. A revision
+  records its reference, its replacement factors are relative to it, and a
+  production refit reapplies it. `most_exposed_levels` proposes the level with
+  the most exposure for each feature; exports never choose it implicitly.
+- `extract_tariff` and `export_tariff` now reject a `reference` key that is not
+  a categorical model input instead of ignoring it.
+- The production bundle's `specification.json` records each categorical
+  term's typed `reference`.
+
+## 0.8.0
+
 - Measure the premium change between two tariff plans with
   `TariffPlan.compare_premiums`. It prices the same quotes with both versions,
   records rejections instead of stopping at the first one, and reports
@@ -12,8 +26,6 @@
 - Tariff review change bands now report a rate move within 1e-10 % (a relative
   1e-12) as `unchanged` instead of placing it next to 0. Changed-row counts
   still count any difference.
-
-## 0.8.0
 
 - Export a frozen tariff as `azoic.tariff.1` with `export_tariff_json`,
   `export_production(..., format="json")` or `azoic export-production --format json`.
