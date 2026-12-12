@@ -1,0 +1,193 @@
+# M82–M83 — The role of GBM-to-GLM distillation
+
+[Delivery order and status](../README.md#current-focus)
+
+Recorded on 2026-12-12 from `main` at `de3ba38`, where PR #40 merged M77. The
+latest release is 0.8.0. The maintainer asked whether Azoic should give up
+distillation, accepted the recommendation below and asked for it to be applied
+on a branch.
+
+## How to use this page
+
+- M82 is scheduled. It changes documentation and design records only.
+- M83 is gated: start it only after its trigger is recorded in the
+  [current-work page](../README.md#current-focus). Finishing M82 is not a trigger.
+- Apply the [deprecation conditions](#deprecation-conditions) when P3 ends or
+  M83 reports its real-portfolio comparison.
+- Before changing `distill_gbm`, read the
+  [tariff contracts](../design.md#tariff-review-final-evaluation-and-production).
+
+## What distillation does today
+
+Facts at `de3ba38`.
+
+- `distill_gbm(teacher, X_fit, X_validation)` fits a log-link `RiskGLM` student
+  to the teacher's predictions on the fit frame. The student inherits the
+  teacher's objective as its family and keeps the `RiskGLM` default
+  `alpha=0.001`. No penalty is chosen on claims.
+- The teacher must be a fitted `RiskGBM` or a pipeline ending in one. The
+  student reuses a copy of the teacher's fitted preprocessing, so a GBM trained
+  on raw features yields a student on raw features, not on the tariff's bins
+  and groups.
+- `distillation_metrics_` holds fidelity on the validation frame only: the
+  teacher–student deviance and the ratio of student to teacher totals. Nothing
+  in the API compares the student with claims or with the direct GLM.
+- `azoic export-tariff --config --distill` runs it on the run's stored training
+  and test positions. The tutorial's scoring chapter compares the applied
+  workbook with the direct GLM, raw GBM and structured teacher on the same
+  held-out claims, without standard errors.
+
+## Evidence
+
+### freMTPL2
+
+Run on 2026-12-12 outside the test suite, from the tutorial's cached data and
+configuration: 534,138 training and 133,535 test policies from its random 20%
+split, with 5,237 test claims. Each model is multiplied by its own training
+O/P before evaluation. D² uses exposure-weighted Tweedie deviance at power 1.5
+against the constant test mean. The standard error of each model's deviance
+difference from the direct GLM is computed per policy on the same test rows
+(a linearized ratio estimator), so it is paired.
+
+Tuned GBMs chose their tree count on an inner 80/20 split of the training rows
+(rule 10). Structured teachers learn on the GLM's bins and groups. Raw GBMs use
+raw features; their students were fitted on the GLM's bins outside
+`distill_gbm`, which cannot do this. The claims refit multiplies each rating
+factor's log contribution by a coefficient and adds a base, both fitted on
+training claims with the student's family.
+
+| Model | Test D² | Gain vs direct GLM (points) | Paired SE | z | Gini |
+|---|---|---|---|---|---|
+| Direct Tweedie GLM (tutorial) | 5.279% | — | — | — | 0.320 |
+| Frequency–severity GLM, same bins | 5.375% | +0.095 | 0.108 | 0.88 | 0.321 |
+| Raw GBM, 100 trees (tutorial) | 6.073% | +0.794 | 0.507 | 1.57 | 0.342 |
+| Raw GBM, 250 trees (tuned) | 5.765% | +0.485 | 0.630 | 0.77 | 0.339 |
+| Structured teacher, 100 trees (tutorial) | 5.674% | +0.394 | 0.340 | 1.16 | 0.331 |
+| Structured teacher, 50 trees (tuned) | 5.716% | +0.437 | 0.352 | 1.24 | 0.335 |
+| `distill_gbm` student of the 100-tree structured teacher | 5.495% | +0.216 | 0.233 | 0.92 | 0.329 |
+| … with the claims refit | 5.497% | +0.217 | 0.170 | 1.28 | 0.330 |
+| `distill_gbm` student of the 50-tree structured teacher | 5.377% | +0.097 | 0.300 | 0.32 | 0.331 |
+| … with the claims refit | 5.538% | +0.258 | 0.215 | 1.20 | 0.333 |
+| Student of the 100-tree raw GBM, GLM bins | 5.593% | +0.313 | 0.261 | 1.20 | 0.333 |
+| … with the claims refit | 5.601% | +0.321 | 0.223 | 1.44 | 0.332 |
+| Student of the 250-tree raw GBM, GLM bins | 5.675% | +0.395 | 0.253 | 1.56 | 0.333 |
+| … with the claims refit | 5.663% | +0.384 | 0.214 | 1.79 | 0.334 |
+
+A raw GBM with 1,000 trees overfit (−2.10 points). The direct GLM's penalty
+barely mattered: `alpha` of 0.01 and 0.0001 moved D² by +0.03 and −0.003 points.
+
+- Every student beat the direct GLM, but none by twice its paired standard
+  error. Neither did any GBM.
+- Within the same bins, `distill_gbm` students kept 22–59% of their teacher's
+  gain. The rest is plausibly interactions, which a multiplicative tariff
+  cannot hold. Adding the strongest interaction to the direct GLM was not tested.
+- The tuned 50-tree teacher fitted claims better than the 100-tree teacher, yet
+  its student was the weakest. Its claims-refit coefficients were 1.1–2.0,
+  consistent with early stopping shrinking the teacher's effects and the
+  student copying them. Fidelity pointed the wrong way: teacher–student
+  deviance 0.41, against 0.62 for the stronger student.
+- At the claims-refit students' standard errors, detecting a 0.3-point gain
+  with 80% power at the 5% two-sided level needs roughly 13,000–23,000 test
+  claims, 2.5–4.3 times this test set.
+
+### Synthetic portfolios
+
+Four seeds with known true rates. Each result is the excess deviance against
+the truth, indexed to a direct GLM whose second-difference penalty is chosen on
+claims (100).
+
+- Students of a weak teacher (194): 128–133.
+- Students of a tuned teacher (99): 91–95.
+- With the student's penalty chosen on held-out claims and the claims refit,
+  students of either teacher reached about 89–91; by seed, from 23% better to
+  1% worse than the direct GLM.
+- Smoothing the student afterwards (92–93) and extracting smoothed factors from
+  SHAP values (95) did not improve on the plain student (93).
+
+Fidelity cannot separate these cases, because it measures agreement with the teacher.
+
+The study scripts and their outputs are kept outside Git, under the ignored
+`evidence/m82-distillation/` directory of the checkout that ran them.
+
+## Decisions accepted on 2026-12-12
+
+1. Keep `distill_gbm` and `export-tariff --distill`; their behaviour does not change.
+2. Present distillation as an optional way to express a GBM as a multiplicative
+   tariff, not as an accuracy method or as Azoic's main path. The direct GLM
+   stays the default route to a tariff.
+3. Before a distilled tariff is used, compare it with the direct GLM on the
+   same held-out claims. A single split is descriptive, and a difference within
+   about twice its paired standard error is not evidence either way.
+4. Do not build in Azoic: mixing teacher predictions and claims in the target
+   with automatically chosen weights, factor extraction from SHAP values, or
+   interaction purification.
+5. Anchor distillation to claims only when a named team relies on it (M83).
+6. Deprecate distillation under the [conditions below](#deprecation-conditions).
+
+## Scheduled milestone
+
+### M82. Present distillation as an optional translation
+
+Documentation and design records only.
+
+1. Record this page, the [current-work](../README.md) entries and the
+   [design contract](../design.md).
+2. Where users meet distillation, present it as optional and not as an
+   accuracy method: the README's feature list, the model-choice guide, the
+   operations guide, the `distill_gbm` docstring, the packaged tariff skill's
+   export reference and the changelog.
+
+**Done when:**
+
+- No user-facing page presents distillation as the route to a tariff or as a
+  gain in accuracy.
+- The operations guide states that the student keeps a fixed penalty and copies
+  the teacher's effect sizes, and asks for the comparison with the direct GLM
+  on held-out claims.
+- `just check`, `just docs-build` and `git diff --check` pass, and an
+  independent review leaves no unresolved finding.
+
+## Gated milestone
+
+### M83. Anchor distillation to claims
+
+**Trigger:** a named pricing team relies on a distilled tariff and supplies a
+real portfolio with enough held-out claims to detect a 0.3-point D² gain with
+80% power: about 13,000–23,000 at freMTPL2's noise level. Requires M82.
+
+1. Choose the student's penalty by claims deviance on an inner split of the
+   training rows instead of keeping `alpha=0.001`.
+2. Refit each rating factor's scale on training claims, report the
+   coefficients and export the refitted tariff.
+3. Accept a teacher trained on raw features together with the tariff's fitted
+   preprocessing, so that the student uses the tariff's bins and groups.
+4. Beside fidelity, report the held-out claims deviance, D², Gini and O/P of
+   the student and of the direct GLM, with the paired standard error of their
+   deviance difference. Report them in `distillation_metrics_`, the workbook
+   metadata and the CLI output.
+
+Fix the interface on this page before work starts, including whether existing
+calls keep today's defaults.
+
+**Done when:**
+
+- Seeded synthetic tests show that the penalty never sees outer test claims,
+  that the refit recovers a known scale, that a raw teacher works with the
+  tariff's preprocessing, and that the reported comparison matches an
+  independent calculation.
+- The comparison on the team's portfolio is reported with its paired standard
+  error and recorded in the current-work checkpoint.
+- The standard checks pass.
+
+## Deprecation conditions
+
+Deprecate `distill_gbm` and `export-tariff --distill` in the next minor
+release, with a changelog entry, if either holds:
+
+1. P3 (the pricing study, practitioner observations and receiving-engine
+   pilot) ends without a named team relying on a distilled tariff.
+2. On a real portfolio with a held-out set large enough to detect a 0.3-point
+   D² gain with 80% power, the M83 student does not beat the direct GLM by at
+   least twice its paired standard error.
+
+Record the decision in the current-work page. Removal needs a separate decision.

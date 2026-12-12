@@ -35,6 +35,9 @@ results and the exact next action in the checkpoint, then stop.
   Requires M75. Merged in PR #39 and released in 0.8.0.
 - ☑ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
+- ◐ [M82 — Present distillation as an optional translation](milestones/m82-distillation-role.md#m82-present-distillation-as-an-optional-translation).
+  Requested by the maintainer on 2026-12-12 after the distillation study.
+  Documentation and design records only; behaviour is unchanged.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
 M74–M76. Tagging and publication still require explicit maintainer
@@ -52,6 +55,9 @@ here. Finishing an earlier milestone is never a trigger.
   a receiving team's written specification; requires M79.
 - ⏸ [M81 — Separate eligibility and decline rules](milestones/m74-premium-terms-and-tariff-versions.md#m81-separate-eligibility-and-decline-rules):
   the M71 eligibility condition; requires M76.
+- ⏸ [M83 — Anchor distillation to claims](milestones/m82-distillation-role.md#m83-anchor-distillation-to-claims):
+  a named pricing team relies on a distilled tariff and supplies a real
+  portfolio with enough held-out claims for the comparison.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -120,6 +126,7 @@ requires M70.
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
 | External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. After M71, include the [tariff plan adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required). Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
+| Keep or deprecate distillation | When P3 ends, or when M83 reports its real-portfolio comparison, apply the [M82 deprecation conditions](milestones/m82-distillation-role.md#deprecation-conditions) and record the decision here. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.

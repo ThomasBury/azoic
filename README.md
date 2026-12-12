@@ -102,9 +102,9 @@ export_tariff(glm, "tariff.xlsx", recalibrate=False)
 - **Reproducible runs.** `ExperimentConfig`, `run_experiment`, `save_run` and
   `load_run` keep data contracts, preprocessing, split membership, versions,
   and fitted candidates together.
-- **Tariff operations, not only fitting.** GBM-to-GLM distillation, structural
-  or recalibrated workbook export, controlled revisions, tariff review,
-  final-test evaluation, and versioned production bundles.
+- **Tariff operations, not only fitting.** Structural or recalibrated workbook
+  export, controlled revisions, tariff review, final-test evaluation, versioned
+  production bundles, and optional GBM-to-GLM distillation.
 - **Agent skills included.** The package ships modelling, diagnostics, and
   tariff skills for compatible agents; see the [agent skills guide](https://thomasbury.github.io/azoic/getting-started/agents/).
 

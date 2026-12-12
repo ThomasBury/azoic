@@ -15,7 +15,7 @@ and return pure-premium rates from `predict`.
 | Candidate | Use it when | Main trade-off |
 |---|---|---|
 | `RiskGLM` | Stable multiplicative relativities, direct coefficient review, and tariff export matter | Additive linear predictor needs explicit feature engineering or binning |
-| `RiskGBM` | Nonlinearities and interactions materially improve held-out diagnostics | Harder to explain; export requires GBM-to-GLM distillation |
+| `RiskGBM` | Nonlinearities and interactions materially improve held-out diagnostics | Harder to explain and not a multiplicative tariff; an optional [distilled GLM](operations.md#distill-a-gbm-into-a-glm-tariff) approximates it and must be compared with the direct GLM on held-out claims |
 | `FrequencySeverityModel` | Frequency and claim size need separate families or interpretation | Two submodels create more ways to miscalibrate the product |
 
 ## Fit a direct pure-premium model
