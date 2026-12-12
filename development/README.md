@@ -58,7 +58,7 @@ here. Finishing an earlier milestone is never a trigger.
 - ⏸ [M83 — Anchor distillation to claims](milestones/m82-distillation-role.md#m83-anchor-distillation-to-claims):
   a named pricing team states in writing that it uses, or will use, a
   distilled tariff for a production or filed tariff, and supplies a real
-  portfolio.
+  portfolio on which the M83 feasibility check passes.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -246,12 +246,12 @@ tutorial's cached freMTPL2 data, distilled students beat the direct GLM by
 fidelity did not identify the weaker student. On four seeded synthetic
 portfolios with known rates, students of a weak teacher had 29–33% more excess
 deviance against the true rates than the direct GLM, and students of a tuned
-teacher or with a claims refit 5–11% less. The maintainer accepted the
-recommendation (keep it, present it as optional, gate claims anchoring, record
-deprecation conditions) and asked for it on a new branch with a Codex review
-(`gpt-6.2-sol`, high effort).
-The [M82–M83 page](milestones/m82-distillation-role.md) holds the evidence
-and decisions. The study scripts and outputs are under the ignored
+teacher, or with a claims refit of their curves and region levels, 5–11%
+less. The maintainer accepted the recommendation (keep it, present it as
+optional, gate claims anchoring, record deprecation conditions) and asked for
+it on a new branch with a Codex review (`gpt-6.2-sol`, high effort). The
+[M82–M83 page](milestones/m82-distillation-role.md) holds the evidence and
+decisions. The study scripts and outputs are under the ignored
 `evidence/m82-distillation/`.
 
 Changes in `7766f65`, documentation and design only:
@@ -312,8 +312,8 @@ Fixed:
 - Finding 6 (minor), retained gains: 55% and 22% for the plain students, 55%
   and 59% after the refit.
 - Finding 7 (minor), overstated inheritance: the guide, the page and M82's
-  done-when say the student inherits the teacher's weaknesses instead of
-  copying its effect sizes, and the attenuation reading is qualified. The
+  done-when say the student can carry over the teacher's weaknesses instead
+  of copying its effect sizes, and the attenuation reading is qualified. The
   docstring's summary no longer promises an exportable GLM; its body says
   export needs preprocessing that `export_tariff` supports. The glossary entry
   drops the same promise and links to the operations section.
@@ -340,7 +340,7 @@ mixing of teacher predictions and claims. The maintainer accepted excluding
 mixing "with automatic weights"; the brief's "target mixing" was the author's
 shorthand, so the design keeps the qualifier.
 
-Checks on the fixes:
+Checks on the fixes in `b144854`:
 
 - `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
   expected failures and 1,116 warnings (369 seconds). The run started after
@@ -353,8 +353,32 @@ Checks on the fixes:
   follows the chapters' cross-chapter style, and the heading's generated id
   appears in the previously rendered chapter 4.
 
-Status: ◐. Next: a second read-only Codex pass on the fixes, then mark M82
-☑. No push, merge, tag or publication is authorized.
+Second review: the same command, from a brief that listed the first
+findings and their dispositions, reviewed `40e1fda..b144854` in 164 seconds.
+It recomputed the study's figures from the saved outputs and found that they
+match, verified both new links, and accepted the handling of findings 8, 9
+and 11. It consulted no memory notes and reported one major and three minor
+findings, all fixed:
+
+- Major, M83's power gate: M83 now starts with a feasibility check before
+  any implementation. It fixes the sampling unit (the policy, or the
+  policyholder when one holds several policies), computes today's student's
+  paired standard error on an inner split, scales it by the square root of
+  the ratio of units and requires the agreed gain to reach 2.8 projected
+  standard errors. Otherwise M83 stays gated. The M83 trigger above names
+  the check.
+- Minor, outer test: the page no longer says the outer test stayed
+  untouched, since stage 2 scored other models on it before the structured
+  search; the search did not use outer-test outcomes.
+- Minor, synthetic refit: the page and this checkpoint name it: one slope
+  for each of the student's age, power and density curves, with region
+  re-estimated as a categorical factor.
+- Minor, inheritance: the guide, M82's done-when and finding 7 above say
+  the student can carry over the teacher's weaknesses, including attenuated
+  effects.
+
+Status: ◐. Next: check and commit these fixes, then run a final read-only
+Codex pass on them. No push, merge, tag or publication is authorized.
 
 ## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 

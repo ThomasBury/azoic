@@ -52,8 +52,8 @@ difference from the direct GLM is computed per policy on the same test rows
 Tuned GBMs chose their tree count on an inner 80/20 split of the training rows.
 Structured teachers learn on the GLM's bins and groups. Those supervised
 mappings were fitted on all training rows, inner validation included, so the
-50-tree search is not fully nested as rule 10 requires; the outer test stayed
-untouched. Raw GBMs use raw features; their students were fitted on the GLM's
+50-tree search is not fully nested as rule 10 requires, although it did not
+use outer-test outcomes. Raw GBMs use raw features; their students were fitted on the GLM's
 bins outside `distill_gbm`, which cannot do this. The claims refit multiplies
 each rating factor's log contribution by a coefficient and adds a base, both
 fitted on training claims with the student's family.
@@ -105,9 +105,11 @@ chosen with the true rates are left out.
 
 - Students of a weak teacher (194): 129–133.
 - Students of a tuned teacher (99): 91–95.
-- With the student's penalty chosen on held-out claims and the claims refit,
-  students reached 90.5 from the weak teacher and 89 from the tuned one; by
-  seed, from 23% better to 1% worse than the direct GLM.
+- With the student's penalty chosen on held-out claims and a claims refit
+  that fits one slope to each of the student's age, power and density curves
+  and re-estimates region as a categorical factor, students reached 90.5 from
+  the weak teacher and 89 from the tuned one; by seed, from 23% better to 1%
+  worse than the direct GLM.
 - Smoothing the student afterwards gave 92.3–92.6 for the tuned teacher,
   against 93.1 for the plain student with its penalty chosen on claims, an
   edge that comes mostly from one seed. For the weak teacher it was worse:
@@ -154,8 +156,8 @@ Documentation and design records only.
 - No user-facing page presents distillation as the route to a tariff or as a
   gain in accuracy.
 - The operations guide states that the student's penalty is fixed and that the
-  student inherits the teacher's weaknesses, and asks for the comparison with
-  the direct GLM on held-out claims.
+  student can carry over the teacher's weaknesses, and asks for the comparison
+  with the direct GLM on held-out claims.
 - `just check`, `just docs-build` and `git diff --check` pass, and an
   independent review leaves no unresolved finding.
 
@@ -165,19 +167,31 @@ Documentation and design records only.
 
 **Trigger:** a named pricing team states in writing that it uses, or will use,
 a distilled tariff for a production or filed tariff, and supplies a real
-portfolio. Requires M82.
+portfolio on which the feasibility check below passes. Requires M82.
 
-Before the outer test is scored, record with the team:
+**Feasibility check, before any implementation.** Record with the team:
 
 - the comparison: the M83 student against the direct GLM on the same held-out
   claims, by exposure-weighted Tweedie deviance at power 1.5, expressed as D²
   points against the test's constant-mean null, at the 5% two-sided level;
+- the sampling unit for its standard error: the policy, or the policyholder
+  when one holds several policies;
 - the smallest gain that would justify the distilled tariff, agreed with the
   team's pricing actuary. On freMTPL2, 0.3 points is about 6% of the direct
   GLM's explained deviance;
-- a power calculation from an inner split of the training rows showing at
-  least 80% power to detect that gain on the held-out set. For 0.3 points,
-  freMTPL2 would need about 13,000–23,000 test claims.
+- the projected power. On an inner split of the training rows, compare
+  today's `distill_gbm` student with the direct GLM on the inner-validation
+  rows. Compute the paired standard error from the units' deviance
+  differences, as in item 4, and multiply it by the square root of the
+  number of inner-validation units over the number of outer-test units. The
+  agreed gain must be at least 2.8 projected standard errors, which gives
+  80% power at the 5% two-sided level. On freMTPL2, today's student had
+  larger standard errors than the refitted students, so the projection would
+  have been conservative; for 0.3 points, freMTPL2 would need about
+  13,000–23,000 test claims.
+
+If the projected power is below 80%, M83 stays gated; record the result in
+the current-work checkpoint.
 
 1. Choose the student's penalty by claims deviance on an inner split of the
    training rows instead of keeping `alpha=0.001`. Fit everything that ranks
@@ -192,10 +206,10 @@ Before the outer test is scored, record with the team:
 4. Beside fidelity, report for the student and the direct GLM on the same
    held-out claims: the deviance above from `sklearn.metrics` (rule 5), D²,
    Gini, a calibration table and O/P (rule 6). Add the paired standard error
-   of the deviance difference, computed from the same sklearn function, for
-   example over groups of policies, without reimplementing the deviance.
-   Report them in `distillation_metrics_`, the workbook metadata and the CLI
-   output.
+   of the deviance difference over the agreed sampling units, computing each
+   unit's deviance with the same sklearn function rather than reimplementing
+   it. Report them in `distillation_metrics_`, the workbook metadata and the
+   CLI output.
 
 Fix the interface on this page before work starts, including whether existing
 calls keep today's defaults.
