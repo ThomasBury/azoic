@@ -35,7 +35,7 @@ results and the exact next action in the checkpoint, then stop.
   Requires M75. Merged in PR #39 and released in 0.8.0.
 - ☑ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
-- ◐ [M82 — Present distillation as an optional translation](milestones/m82-distillation-role.md#m82-present-distillation-as-an-optional-translation).
+- ☑ [M82 — Present distillation as an optional translation](milestones/m82-distillation-role.md#m82-present-distillation-as-an-optional-translation).
   Requested by the maintainer on 2026-12-12 after the distillation study.
   Documentation and design records only; behaviour is unchanged.
 
@@ -409,8 +409,15 @@ Checks on the later rounds:
 - `just docs-build` found no issues and `git diff --check` passed after
   each round.
 
-Status: ◐. Next: a last read-only Codex pass to verify the third round's
-fixes. No push, merge, tag or publication is authorized.
+Fourth review: the same command verified `425edd3..8d31737` in 69 seconds
+and reported no findings. It compared item 4's estimator with `stage3.py`,
+recomputed the cutoff and sample sizes from the saved outputs, and consulted
+no memory notes. Four rounds raised 20 findings: 17 fixed, two recorded as
+follow-ups and one declined.
+
+Status: ☑ complete. Behaviour is unchanged, and M83 stays gated. Next: push
+`docs/m82-distillation-role` and open its pull request once the maintainer
+authorizes it. No push, merge, tag or publication is authorized.
 
 ## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 
