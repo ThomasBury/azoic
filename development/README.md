@@ -364,7 +364,7 @@ findings, all fixed:
   any implementation. It fixes the sampling unit (the policy, or the
   policyholder when one holds several policies), computes today's student's
   paired standard error on an inner split, scales it by the square root of
-  the ratio of units and requires the agreed gain to reach 2.8 projected
+  the ratio of units and requires the agreed gain to reach 2.802 projected
   standard errors. Otherwise M83 stays gated. The M83 trigger above names
   the check.
 - Minor, outer test: the page no longer says the outer test stayed
@@ -377,8 +377,40 @@ findings, all fixed:
   the student can carry over the teacher's weaknesses, including attenuated
   effects.
 
-Status: ◐. Next: check and commit these fixes, then run a final read-only
-Codex pass on them. No push, merge, tag or publication is authorized.
+Third review: the same command reviewed `b144854..425edd3` in 119 seconds.
+It confirmed the second round's study, synthetic-refit and inheritance
+fixes, consulted no memory notes, and reported two major findings, two
+minor findings and a nit, all fixed:
+
+- Major, the paired standard error: item 4 now specifies the study's
+  linearized ratio estimator over sampling units, with each unit's deviance
+  from sklearn, so units are weighted by exposure rather than equally. The
+  feasibility check splits by unit, fits its models with any learned
+  preprocessing on inner-training rows only, and states the projection's
+  assumption.
+- Major, deprecation with an underpowered portfolio: a written statement of
+  use prevents deprecation under condition 1 even if M83 stays gated;
+  condition 2 applies only after a feasibility check that projected at
+  least 80% power.
+- Minor, sample sizes: at freMTPL2's outer-test standard errors, a
+  0.3-point gain needs about 25,000–41,000 test claims for today's students
+  and 13,000–23,000 for the claims-refit students, so the check may be
+  stricter than needed. The unsupported claim that it is conservative is
+  gone.
+- Minor, stale next action: replaced by the status below.
+- Nit: the cutoff is 2.802 standard errors (1.960 + 0.842); 2.8 gives
+  79.96% power.
+
+Checks on the later rounds:
+
+- `just check` on `425edd3`: Ruff, Ty and 1,796 tests passed, with four
+  skips, two expected failures and 1,116 warnings (321 seconds). The third
+  round changed only this page and the M82–M83 page.
+- `just docs-build` found no issues and `git diff --check` passed after
+  each round.
+
+Status: ◐. Next: a last read-only Codex pass to verify the third round's
+fixes. No push, merge, tag or publication is authorized.
 
 ## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 

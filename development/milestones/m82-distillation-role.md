@@ -94,7 +94,8 @@ barely mattered: `alpha` of 0.01 and 0.0001 moved D² by +0.03 and −0.003 poin
 - At the claims-refit students' standard errors, and assuming they shrink with
   the square root of the number of claims, detecting a 0.3-point gain with 80%
   power at the 5% two-sided level needs roughly 13,000–23,000 test claims,
-  2.5–4.3 times this test set.
+  2.5–4.3 times this test set. At the plain `distill_gbm` students' errors it
+  needs about 25,000–41,000, 4.7–7.9 times.
 
 ### Synthetic portfolios
 
@@ -179,19 +180,22 @@ portfolio on which the feasibility check below passes. Requires M82.
 - the smallest gain that would justify the distilled tariff, agreed with the
   team's pricing actuary. On freMTPL2, 0.3 points is about 6% of the direct
   GLM's explained deviance;
-- the projected power. On an inner split of the training rows, compare
-  today's `distill_gbm` student with the direct GLM on the inner-validation
-  rows. Compute the paired standard error from the units' deviance
-  differences, as in item 4, and multiply it by the square root of the
-  number of inner-validation units over the number of outer-test units. The
-  agreed gain must be at least 2.8 projected standard errors, which gives
-  80% power at the 5% two-sided level. On freMTPL2, today's student had
-  larger standard errors than the refitted students, so the projection would
-  have been conservative; for 0.3 points, freMTPL2 would need about
-  13,000–23,000 test claims.
+- the inner split of the training rows, which keeps each unit's rows
+  together;
+- the projected power. Fit the direct GLM, a teacher and today's
+  `distill_gbm` student, with any learned preprocessing, on the
+  inner-training rows only. Compute the paired standard error of their D²
+  difference on the inner-validation rows as in item 4, and multiply it by
+  the square root of the number of inner-validation units over the number
+  of outer-test units, which assumes that units vary alike in both. The
+  agreed gain must be at least 2.802 projected standard errors
+  (1.960 + 0.842), which gives 80% power at the 5% two-sided level.
 
-If the projected power is below 80%, M83 stays gated; record the result in
-the current-work checkpoint.
+At freMTPL2's outer-test standard errors, a 0.3-point gain would need about
+25,000–41,000 test claims for today's `distill_gbm` students and
+13,000–23,000 for the claims-refit students, so the check may be stricter
+than the final comparison needs. If the projected power is below 80%, M83
+stays gated; record the result in the current-work checkpoint.
 
 1. Choose the student's penalty by claims deviance on an inner split of the
    training rows instead of keeping `alpha=0.001`. Fit everything that ranks
@@ -206,10 +210,15 @@ the current-work checkpoint.
 4. Beside fidelity, report for the student and the direct GLM on the same
    held-out claims: the deviance above from `sklearn.metrics` (rule 5), D²,
    Gini, a calibration table and O/P (rule 6). Add the paired standard error
-   of the deviance difference over the agreed sampling units, computing each
-   unit's deviance with the same sklearn function rather than reimplementing
-   it. Report them in `distillation_metrics_`, the workbook metadata and the
-   CLI output.
+   of the D² difference with the study's linearized ratio estimator over the
+   agreed sampling units. For unit `c` with exposure `W_c`, take
+   `D_c = W_c * (d_glm(c) - d_student(c))`, where each `d` is the unit's mean
+   deviance from the same sklearn function with its rows' exposures as
+   weights; the study's own deviance formula is not reused. With
+   `delta = sum(D_c) / sum(W_c)`, the standard error is
+   `sqrt(sum((D_c - W_c * delta) ** 2)) / sum(W_c)`; divide it by the null
+   deviance and multiply by 100 to express it in D² points. Report them in
+   `distillation_metrics_`, the workbook metadata and the CLI output.
 
 Fix the interface on this page before work starts, including whether existing
 calls keep today's defaults.
@@ -233,9 +242,11 @@ release, with a changelog entry, if either holds:
 
 1. P3 closes, with its portfolio study, practitioner observations and
    receiving-engine pilot each meeting its closing criterion, and no named
-   team has given the written statement that triggers M83.
-2. The predeclared M83 comparison on a real portfolio, with at least 80% power
-   for the agreed gain, does not show the M83 student beating the direct GLM at
-   the 5% two-sided level.
+   team has stated in writing that it uses, or will use, a distilled tariff
+   for a production or filed tariff. Such a statement prevents deprecation
+   under this condition even if M83 stays gated for lack of power.
+2. M83 ran after its feasibility check projected at least 80% power for the
+   agreed gain, and its predeclared comparison does not show the M83 student
+   beating the direct GLM at the 5% two-sided level.
 
 Record the decision in the current-work page. Removal needs a separate decision.
