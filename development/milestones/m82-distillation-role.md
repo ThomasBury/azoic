@@ -12,7 +12,7 @@ on a branch.
 - M82 is scheduled. It changes documentation and design records only.
 - M83 is gated: start it only after its trigger is recorded in the
   [current-work page](../README.md#current-focus). Finishing M82 is not a trigger.
-- Apply the [deprecation conditions](#deprecation-conditions) when P3 ends or
+- Apply the [deprecation conditions](#deprecation-conditions) when P3 closes or
   M83 reports its real-portfolio comparison.
 - Before changing `distill_gbm`, read the
   [tariff contracts](../design.md#tariff-review-final-evaluation-and-production).
@@ -49,12 +49,14 @@ against the constant test mean. The standard error of each model's deviance
 difference from the direct GLM is computed per policy on the same test rows
 (a linearized ratio estimator), so it is paired.
 
-Tuned GBMs chose their tree count on an inner 80/20 split of the training rows
-(rule 10). Structured teachers learn on the GLM's bins and groups. Raw GBMs use
-raw features; their students were fitted on the GLM's bins outside
-`distill_gbm`, which cannot do this. The claims refit multiplies each rating
-factor's log contribution by a coefficient and adds a base, both fitted on
-training claims with the student's family.
+Tuned GBMs chose their tree count on an inner 80/20 split of the training rows.
+Structured teachers learn on the GLM's bins and groups. Those supervised
+mappings were fitted on all training rows, inner validation included, so the
+50-tree search is not fully nested as rule 10 requires; the outer test stayed
+untouched. Raw GBMs use raw features; their students were fitted on the GLM's
+bins outside `distill_gbm`, which cannot do this. The claims refit multiplies
+each rating factor's log contribution by a coefficient and adds a base, both
+fitted on training claims with the student's family.
 
 | Model | Test D² | Gain vs direct GLM (points) | Paired SE | z | Gini |
 |---|---|---|---|---|---|
@@ -78,31 +80,40 @@ barely mattered: `alpha` of 0.01 and 0.0001 moved D² by +0.03 and −0.003 poin
 
 - Every student beat the direct GLM, but none by twice its paired standard
   error. Neither did any GBM.
-- Within the same bins, `distill_gbm` students kept 22–59% of their teacher's
-  gain. The rest is plausibly interactions, which a multiplicative tariff
-  cannot hold. Adding the strongest interaction to the direct GLM was not tested.
+- Within the same bins, the `distill_gbm` students kept 55% (100-tree teacher)
+  and 22% (50-tree teacher) of their teachers' gains, and 55% and 59% after
+  the claims refit. The rest is plausibly interactions, which a multiplicative
+  tariff cannot hold. Adding the strongest interaction to the direct GLM was
+  not tested.
 - The tuned 50-tree teacher fitted claims better than the 100-tree teacher, yet
-  its student was the weakest. Its claims-refit coefficients were 1.1–2.0,
-  consistent with early stopping shrinking the teacher's effects and the
-  student copying them. Fidelity pointed the wrong way: teacher–student
-  deviance 0.41, against 0.62 for the stronger student.
-- At the claims-refit students' standard errors, detecting a 0.3-point gain
-  with 80% power at the 5% two-sided level needs roughly 13,000–23,000 test
-  claims, 2.5–4.3 times this test set.
+  its student was the weakest. Its claims-refit coefficients were 1.1–2.0: the
+  student's effects were attenuated, plausibly inherited from a teacher stopped
+  early, although the study does not isolate the cause. Fidelity pointed the
+  wrong way: teacher–student deviance 0.41, against 0.62 for the stronger
+  student.
+- At the claims-refit students' standard errors, and assuming they shrink with
+  the square root of the number of claims, detecting a 0.3-point gain with 80%
+  power at the 5% two-sided level needs roughly 13,000–23,000 test claims,
+  2.5–4.3 times this test set.
 
 ### Synthetic portfolios
 
 Four seeds with known true rates. Each result is the excess deviance against
-the truth, indexed to a direct GLM whose second-difference penalty is chosen on
-claims (100).
+the truth, indexed for each seed to a direct GLM whose second-difference
+penalty is chosen on claims (100), then averaged over the seeds. Penalties
+chosen with the true rates are left out.
 
-- Students of a weak teacher (194): 128–133.
+- Students of a weak teacher (194): 129–133.
 - Students of a tuned teacher (99): 91–95.
 - With the student's penalty chosen on held-out claims and the claims refit,
-  students of either teacher reached about 89–91; by seed, from 23% better to
-  1% worse than the direct GLM.
-- Smoothing the student afterwards (92–93) and extracting smoothed factors from
-  SHAP values (95) did not improve on the plain student (93).
+  students reached 90.5 from the weak teacher and 89 from the tuned one; by
+  seed, from 23% better to 1% worse than the direct GLM.
+- Smoothing the student afterwards gave 92.3–92.6 for the tuned teacher,
+  against 93.1 for the plain student with its penalty chosen on claims, an
+  edge that comes mostly from one seed. For the weak teacher it was worse:
+  131.8–132.1 against 131.4. Smoothed factors extracted from SHAP values were
+  worse than the plain student in all eight teacher–seed runs (95.0 for the
+  tuned teacher).
 
 Fidelity cannot separate these cases, because it measures agreement with the teacher.
 
@@ -134,16 +145,17 @@ Documentation and design records only.
    [design contract](../design.md).
 2. Where users meet distillation, present it as optional and not as an
    accuracy method: the README's feature list, the model-choice guide, the
-   operations guide, the `distill_gbm` docstring, the packaged tariff skill's
-   export reference and the changelog.
+   operations guide, the glossary, the `distill_gbm` docstring, the packaged
+   tariff skill's export reference, the manual-tariff chapter's introduction
+   and the changelog.
 
 **Done when:**
 
 - No user-facing page presents distillation as the route to a tariff or as a
   gain in accuracy.
-- The operations guide states that the student keeps a fixed penalty and copies
-  the teacher's effect sizes, and asks for the comparison with the direct GLM
-  on held-out claims.
+- The operations guide states that the student's penalty is fixed and that the
+  student inherits the teacher's weaknesses, and asks for the comparison with
+  the direct GLM on held-out claims.
 - `just check`, `just docs-build` and `git diff --check` pass, and an
   independent review leaves no unresolved finding.
 
@@ -151,32 +163,53 @@ Documentation and design records only.
 
 ### M83. Anchor distillation to claims
 
-**Trigger:** a named pricing team relies on a distilled tariff and supplies a
-real portfolio with enough held-out claims to detect a 0.3-point D² gain with
-80% power: about 13,000–23,000 at freMTPL2's noise level. Requires M82.
+**Trigger:** a named pricing team states in writing that it uses, or will use,
+a distilled tariff for a production or filed tariff, and supplies a real
+portfolio. Requires M82.
+
+Before the outer test is scored, record with the team:
+
+- the comparison: the M83 student against the direct GLM on the same held-out
+  claims, by exposure-weighted Tweedie deviance at power 1.5, expressed as D²
+  points against the test's constant-mean null, at the 5% two-sided level;
+- the smallest gain that would justify the distilled tariff, agreed with the
+  team's pricing actuary. On freMTPL2, 0.3 points is about 6% of the direct
+  GLM's explained deviance;
+- a power calculation from an inner split of the training rows showing at
+  least 80% power to detect that gain on the held-out set. For 0.3 points,
+  freMTPL2 would need about 13,000–23,000 test claims.
 
 1. Choose the student's penalty by claims deviance on an inner split of the
-   training rows instead of keeping `alpha=0.001`.
+   training rows instead of keeping `alpha=0.001`. Fit everything that ranks
+   the candidate penalties (the teacher, learned bins and groups, and any
+   claims refit) on the inner-training rows only, or fix it beforehand without
+   inner-validation outcomes. Then refit the chosen procedure on all training
+   rows and score the outer test once (rule 10).
 2. Refit each rating factor's scale on training claims, report the
    coefficients and export the refitted tariff.
-3. Accept a teacher trained on raw features together with the tariff's fitted
+3. Accept a teacher trained on raw features together with the tariff's
    preprocessing, so that the student uses the tariff's bins and groups.
-4. Beside fidelity, report the held-out claims deviance, D², Gini and O/P of
-   the student and of the direct GLM, with the paired standard error of their
-   deviance difference. Report them in `distillation_metrics_`, the workbook
-   metadata and the CLI output.
+4. Beside fidelity, report for the student and the direct GLM on the same
+   held-out claims: the deviance above from `sklearn.metrics` (rule 5), D²,
+   Gini, a calibration table and O/P (rule 6). Add the paired standard error
+   of the deviance difference, computed from the same sklearn function, for
+   example over groups of policies, without reimplementing the deviance.
+   Report them in `distillation_metrics_`, the workbook metadata and the CLI
+   output.
 
 Fix the interface on this page before work starts, including whether existing
 calls keep today's defaults.
 
 **Done when:**
 
-- Seeded synthetic tests show that the penalty never sees outer test claims,
-  that the refit recovers a known scale, that a raw teacher works with the
-  tariff's preprocessing, and that the reported comparison matches an
-  independent calculation.
-- The comparison on the team's portfolio is reported with its paired standard
-  error and recorded in the current-work checkpoint.
+- Seeded synthetic tests show that inner-validation outcomes never reach the
+  fits that rank penalties and that outer test claims are never seen before
+  the final evaluation. They also show that the refit recovers a known scale,
+  that a raw teacher works with the tariff's preprocessing, and that the
+  reported comparison matches an independent calculation.
+- The predeclared comparison on the team's portfolio is reported with its
+  paired standard error and power calculation, and recorded in the
+  current-work checkpoint.
 - The standard checks pass.
 
 ## Deprecation conditions
@@ -184,10 +217,11 @@ calls keep today's defaults.
 Deprecate `distill_gbm` and `export-tariff --distill` in the next minor
 release, with a changelog entry, if either holds:
 
-1. P3 (the pricing study, practitioner observations and receiving-engine
-   pilot) ends without a named team relying on a distilled tariff.
-2. On a real portfolio with a held-out set large enough to detect a 0.3-point
-   D² gain with 80% power, the M83 student does not beat the direct GLM by at
-   least twice its paired standard error.
+1. P3 closes, with its portfolio study, practitioner observations and
+   receiving-engine pilot each meeting its closing criterion, and no named
+   team has given the written statement that triggers M83.
+2. The predeclared M83 comparison on a real portfolio, with at least 80% power
+   for the agreed gain, does not show the M83 student beating the direct GLM at
+   the 5% two-sided level.
 
 Record the decision in the current-work page. Removal needs a separate decision.

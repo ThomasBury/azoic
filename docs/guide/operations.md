@@ -577,11 +577,12 @@ comparisons accompany deviance, D², Gini, O/P, and portfolio totals.
 
 Before using a distilled tariff, compare it with the direct GLM on the same
 held-out claims, as the tutorial does; fidelity cannot replace that
-comparison. The student copies the teacher's effect sizes, including any
-shrinkage from early stopping, and its penalty is not chosen on claims. A
-single split is descriptive: with a few thousand held-out claims, D²
-differences of a few tenths of a point can be sampling noise. Keep the direct
-GLM unless the student is clearly better and its factors are acceptable.
+comparison. The student approximates the teacher's predictions, so it
+inherits their weaknesses, such as effects attenuated by early stopping, and
+its penalty is not chosen on claims. A single split is descriptive: with a few
+thousand held-out claims, D² differences of a few tenths of a point can be
+sampling noise. The direct GLM remains the default; review both tariffs'
+held-out results and factors before choosing the student.
 
 ### Choose base levels
 

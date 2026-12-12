@@ -4,7 +4,10 @@ An actuary has received a multiplicative tariff distilled from a GBM. Before
 accepting it, they want to review the change between the two oldest driver-age
 bands, give those bands a common relativity, and measure what that decision costs.
 The fitted decrease is not itself evidence of an error: retaining it is also a
-possible decision.
+possible decision. This chapter does not compare the distilled tariff with the
+direct GLM. Do that first, on the same held-out claims, as in the
+[scoring chapter](04-scoring-tariff.qmd#four-candidates-against-the-same-held-out-claims):
+distillation is optional, and the direct GLM is the default route to a tariff.
 
 Start with the **exported table**. The fitted GLM pipeline and original
 training/validation membership remain in this running kernel; the recipe does

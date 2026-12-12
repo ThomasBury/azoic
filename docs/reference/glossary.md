@@ -19,7 +19,7 @@ ratio terms: documentation, reports and new outputs use them as defined here.
 | Base, factors, relativities | The multiplicative tariff structure: an intercept base times per-feature level factors, exported to xlsx |
 | Frequency--severity | Product of a claim-count rate model (all rows) and a claim-size model (rows with `claim_count > 0` only) |
 | PDP / ICE | Partial dependence -- the exposure-weighted average prediction while varying one feature; individual conditional expectation -- one curve per sampled row |
-| Distillation | Fitting an exportable log-link GLM student to a positive-objective GBM teacher's predictions |
+| Distillation | Fitting a log-link GLM student to a positive-objective GBM teacher's predictions, to express the GBM as a multiplicative tariff; optional and not an accuracy method. See [Reporting and operations](../guide/operations.md#distill-a-gbm-into-a-glm-tariff) |
 | Recalibration | Shifting the tariff base to reproduce an observed claim total; CLI export uses training rows only, library callers select their calibration frame and keep evaluation rows separate. See [Reporting and operations](../guide/operations.md) |
 | Temporal split | Outer holdout on the latest fraction of `spec.time_col`; equal timestamps never cross the boundary |
 | Stability | Per-period diagnostics (exposure, O/P, Gini, deviance, \(D^2\)) through real time via `stability_table` |

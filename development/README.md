@@ -56,8 +56,9 @@ here. Finishing an earlier milestone is never a trigger.
 - ⏸ [M81 — Separate eligibility and decline rules](milestones/m74-premium-terms-and-tariff-versions.md#m81-separate-eligibility-and-decline-rules):
   the M71 eligibility condition; requires M76.
 - ⏸ [M83 — Anchor distillation to claims](milestones/m82-distillation-role.md#m83-anchor-distillation-to-claims):
-  a named pricing team relies on a distilled tariff and supplies a real
-  portfolio with enough held-out claims for the comparison.
+  a named pricing team states in writing that it uses, or will use, a
+  distilled tariff for a production or filed tariff, and supplies a real
+  portfolio.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -126,7 +127,8 @@ requires M70.
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
 | External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. After M71, include the [tariff plan adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required). Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
-| Keep or deprecate distillation | When P3 ends, or when M83 reports its real-portfolio comparison, apply the [M82 deprecation conditions](milestones/m82-distillation-role.md#deprecation-conditions) and record the decision here. |
+| Keep or deprecate distillation | When P3 closes, or when M83 reports its real-portfolio comparison, apply the [M82 deprecation conditions](milestones/m82-distillation-role.md#deprecation-conditions) and record the decision here. |
+| Export wording from the M82 review | Two older documentation issues, not yet scheduled: the operations guide and chapter 4 say a structural export uses the training frame, which `export_tariff` reads only when recalibrating; the application-boundary warning does not separate unknown model-input levels from raw values that a declared workbook mapping routes. Fix both in one documentation change that renders chapter 4. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -238,13 +240,16 @@ missing-heavy portfolios or Windows performance. No runtime, memory or readiness
 Branch `docs/m82-distillation-role` from `main` at `de3ba38`, the merge of
 PR #40 (M77).
 
-The maintainer asked whether Azoic should give up distillation. A study on the
-tutorial's cached freMTPL2 data and on seeded synthetic portfolios found that
-distilled students beat the direct GLM by 0.10–0.40 points of test D², never
-by twice the paired standard error, and that fidelity did not identify the
-weaker students. The maintainer accepted the recommendation (keep it, present
-it as optional, gate claims anchoring, record deprecation conditions) and
-asked for it on a new branch with a Codex review (`gpt-6.2-sol`, high effort).
+The maintainer asked whether Azoic should give up distillation. On the
+tutorial's cached freMTPL2 data, distilled students beat the direct GLM by
+0.10–0.40 points of test D², never by twice the paired standard error, and
+fidelity did not identify the weaker student. On four seeded synthetic
+portfolios with known rates, students of a weak teacher had 29–33% more excess
+deviance against the true rates than the direct GLM, and students of a tuned
+teacher or with a claims refit 5–11% less. The maintainer accepted the
+recommendation (keep it, present it as optional, gate claims anchoring, record
+deprecation conditions) and asked for it on a new branch with a Codex review
+(`gpt-6.2-sol`, high effort).
 The [M82–M83 page](milestones/m82-distillation-role.md) holds the evidence
 and decisions. The study scripts and outputs are under the ignored
 `evidence/m82-distillation/`.
@@ -260,8 +265,8 @@ Changes in `7766f65`, documentation and design only:
   distillation; it links to the new operations section.
 - Operations guide: a "Distill a GBM into a GLM tariff" section. The
   application-boundary warning stays with GLM export. A closing paragraph asks
-  for the comparison with the direct GLM and states the fixed penalty and the
-  copied effect sizes.
+  for the comparison with the direct GLM and states the student's limits
+  (revised after the review).
 - The `distill_gbm` docstring, the tariff skill's export reference and an
   "Unreleased" changelog entry.
 
@@ -275,11 +280,81 @@ Checks on `7766f65`:
 - Not run: the tutorial book (no chapter changed) and the wheel and sdist
   smokes (the package changes only a docstring and a skill reference).
 
-Review: pending, a read-only `codex exec` review of `de3ba38..HEAD` with
-`gpt-6.2-sol` at high effort.
+Review: `codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -s
+read-only --disable memories` reviewed `de3ba38..40e1fda` from a brief that
+listed the accepted decisions and the evidence directory. Its log shows it read
+the diff, the changed files, chapters 4, 5 and 10, the study scripts and
+outputs, the P3 protocol and the tariff and workflow source, and ran only
+read-only Git and shell commands and JSON arithmetic. It consulted no memory
+notes. It reported four major and seven minor findings.
 
-Status: ◐. Next: run the review, fix confirmed findings, then mark M82 ☑. No
-push, merge, tag or publication is authorized.
+Fixed:
+
+- Finding 1 (major), study nesting: the page says the structured teacher's
+  50-tree search used bins and groups fitted on all training rows, so it is
+  not fully nested.
+- Finding 2 (major), M83's power gate: before the outer test is scored, M83
+  records the comparison, the smallest gain agreed with the team's pricing
+  actuary and a power calculation from an inner split. The trigger requires a
+  written statement of reliance; deprecation condition 1 requires P3's three
+  closing criteria.
+- Finding 3 (major), leakage in M83's penalty choice: the fits that rank
+  penalties use inner-training rows only; the chosen procedure is refitted on
+  all training rows and the outer test is scored once. The done-when tests
+  this.
+- Finding 4 (major), superiority as a condition of use: the guide keeps the
+  direct GLM as the default and asks for a review of both tariffs' held-out
+  results and factors. Chapter 10's introduction links to chapter 4's
+  comparison, which includes the direct GLM and the distilled workbook.
+- Finding 5 (minor), M83's metrics: sklearn's exposure-weighted Tweedie
+  deviance at power 1.5 (rule 5), a calibration table and O/P (rule 6), and a
+  paired standard error from the same function.
+- Finding 6 (minor), retained gains: 55% and 22% for the plain students, 55%
+  and 59% after the refit.
+- Finding 7 (minor), overstated inheritance: the guide, the page and M82's
+  done-when say the student inherits the teacher's weaknesses instead of
+  copying its effect sizes, and the attenuation reading is qualified. The
+  docstring's summary no longer promises an exportable GLM; its body says
+  export needs preprocessing that `export_tariff` supports. The glossary entry
+  drops the same promise and links to the operations section.
+- Finding 10 (minor), synthetic and checkpoint wording: synthetic results are
+  means over seeds of per-seed indexes, leaving out penalties chosen with the
+  true rates (weak-teacher students 129–133, previously 128–133). Smoothing's
+  edge for the tuned teacher, mostly from one seed, and its loss for the weak
+  teacher are stated. This checkpoint attributes each result to its study.
+
+Recorded, not changed, and listed in the unfinished-work table above. Both
+texts predate this branch and concern GLM export, not distillation's role:
+
+- Finding 8 (minor): the operations guide (twice) and chapter 4 say a
+  structural export uses the training frame for feature metadata, but
+  `export_tariff` reads `X` only when recalibrating. Fixing chapter 4 changes
+  its code and needs a render.
+- Finding 9 (minor): the application-boundary warning does not separate
+  unknown model-input levels from raw values that a declared workbook mapping
+  routes to a known level. This branch only moved the warning, which already
+  allows an explicitly approved mapping.
+
+Declined, finding 11 (minor): the review read the accepted exclusion as all
+mixing of teacher predictions and claims. The maintainer accepted excluding
+mixing "with automatic weights"; the brief's "target mixing" was the author's
+shorthand, so the design keeps the qualifier.
+
+Checks on the fixes:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (369 seconds). The run started after
+  the docstring change; later edits touched only the glossary and these
+  pages, which no test reads.
+- `just docs-build` found no issues after the last documentation edit, and
+  the glossary link resolves to the operations section. `git diff --check`
+  passed.
+- Not run: the tutorial book. Chapter 10 changes only prose; its new link
+  follows the chapters' cross-chapter style, and the heading's generated id
+  appears in the previously rendered chapter 4.
+
+Status: ◐. Next: a second read-only Codex pass on the fixes, then mark M82
+☑. No push, merge, tag or publication is authorized.
 
 ## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 
