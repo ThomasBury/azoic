@@ -233,7 +233,55 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M77 base levels on every export path — 2026-12-10
+## Latest checkpoint — M82 distillation role — 2026-12-12
+
+Branch `docs/m82-distillation-role` from `main` at `de3ba38`, the merge of
+PR #40 (M77).
+
+The maintainer asked whether Azoic should give up distillation. A study on the
+tutorial's cached freMTPL2 data and on seeded synthetic portfolios found that
+distilled students beat the direct GLM by 0.10–0.40 points of test D², never
+by twice the paired standard error, and that fidelity did not identify the
+weaker students. The maintainer accepted the recommendation (keep it, present
+it as optional, gate claims anchoring, record deprecation conditions) and
+asked for it on a new branch with a Codex review (`gpt-6.2-sol`, high effort).
+The [M82–M83 page](milestones/m82-distillation-role.md) holds the evidence
+and decisions. The study scripts and outputs are under the ignored
+`evidence/m82-distillation/`.
+
+Changes in `7766f65`, documentation and design only:
+
+- The M82–M83 page; the M82 and M83 entries above and a row in the
+  unfinished-evidence table.
+- Design: a tariff contract on distillation's role, and a deferred-work entry
+  for M83 and the extensions Azoic will not build.
+- README: distillation moves to the end of the feature list, marked optional.
+- Model-choice guide: the GBM row no longer says that export requires
+  distillation; it links to the new operations section.
+- Operations guide: a "Distill a GBM into a GLM tariff" section. The
+  application-boundary warning stays with GLM export. A closing paragraph asks
+  for the comparison with the direct GLM and states the fixed penalty and the
+  copied effect sizes.
+- The `distill_gbm` docstring, the tariff skill's export reference and an
+  "Unreleased" changelog entry.
+
+Checks on `7766f65`:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (537 seconds).
+- `just docs-build` found no issues. The built operations page has the
+  `distill-a-gbm-into-a-glm-tariff` anchor, and the model-choice link
+  targets it. `git diff --check` passed.
+- Not run: the tutorial book (no chapter changed) and the wheel and sdist
+  smokes (the package changes only a docstring and a skill reference).
+
+Review: pending, a read-only `codex exec` review of `de3ba38..HEAD` with
+`gpt-6.2-sol` at high effort.
+
+Status: ◐. Next: run the review, fix confirmed findings, then mark M82 ☑. No
+push, merge, tag or publication is authorized.
+
+## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 
 Branch `feat/m77-base-levels` from `e867cb5`, the merge of PR #39, which is
 tagged `v0.8.0` and released. `f238c2f` records M76 as released in 0.8.0:
