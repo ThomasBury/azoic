@@ -1,6 +1,6 @@
 [project]
 name = "azoic"
-version = "0.8.0"
+version = "0.9.0"
 description = "scikit-learn-compatible toolkit for non-life pure-premium tariff modelling"
 readme = "README.md"
 authors = [{ name = "thomas-bury" }]

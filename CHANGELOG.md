@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - Choose the base level of each categorical feature on every export and
   revision path with `reference=`: `export_tariff_json`, `export_production`

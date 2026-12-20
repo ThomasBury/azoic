@@ -11,7 +11,7 @@ reproducible comparisons, and multiplicative tariff export explicit.
 
 !!! note "Documentation version"
 
-    This site describes Azoic 0.8.0. See the
+    This site describes Azoic 0.9.0. See the
     [changelog](https://github.com/ThomasBury/azoic/blob/main/CHANGELOG.md) for
     changes since 0.5.0.
 

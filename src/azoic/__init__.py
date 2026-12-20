@@ -83,7 +83,7 @@ if TYPE_CHECKING:
     from .workflow import run_experiment as run_experiment
     from .workflow import save_run as save_run
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 _EXPORTS = {
     name: module

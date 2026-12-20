@@ -40,8 +40,9 @@ results and the exact next action in the checkpoint, then stop.
   Documentation and design records only; behaviour is unchanged.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
-M74–M76. Tagging and publication still require explicit maintainer
-authorization.
+M74–M76. The M82 pull request prepares 0.9.0, which adds M77 and M82; it is
+not tagged or published. Tagging and publication still require explicit
+maintainer authorization.
 
 **Gated work.** Do not start these milestones until their trigger is recorded
 here. Finishing an earlier milestone is never a trigger.
@@ -415,9 +416,32 @@ recomputed the cutoff and sample sizes from the saved outputs, and consulted
 no memory notes. Four rounds raised 20 findings: 17 fixed, two recorded as
 follow-ups and one declined.
 
-Status: ☑ complete. Behaviour is unchanged, and M83 stays gated. Next: push
-`docs/m82-distillation-role` and open its pull request once the maintainer
-authorizes it. No push, merge, tag or publication is authorized.
+Status: ☑ complete. Behaviour is unchanged, and M83 stays gated.
+
+Delivery, 2026-12-13: the maintainer ran `/oss-pr`, which authorizes pushing
+this branch and opening its pull request with the next version prepared.
+0.9.0 is a minor release because M77 adds public API (`reference=` on every
+export path and `most_exposed_levels`). The version moves in
+`pyproject.toml`, `azoic.__version__`, the project's line in `uv.lock`
+(`uv lock --check` passes), the three skills' `azoic-version`, the
+changelog heading, the README, the installation, agent and starter pages,
+and the documentation-version notes. The note on revisions saved by 0.8.0
+stays. A full `uv lock` would also drop five Zensical wheel entries (32-bit
+and ARM builds); that unrelated change is left out.
+
+Checks on the bump:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (43 minutes, slowed by the smoke run
+  below).
+- `just docs-build` found no issues, and the site shows 0.9.0.
+- The wheel and sdist from `uv build` passed `tests/smoke_distribution.py`
+  and `azoic --help` in fresh Python 3.12 environments outside the
+  checkout, with Node 26.9 on `PATH`.
+
+Next: Codex and CodeRabbit reviews and CI on the pull request, then the
+maintainer's merge. Tagging and publishing 0.9.0 after the merge need
+explicit authorization. No merge, tag or publication is authorized.
 
 ## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 
