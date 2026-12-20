@@ -1,8 +1,8 @@
 # Reporting, comparison, tuning, MLflow, and tariff operations
 
-!!! note "Azoic 0.8.0 documentation"
+!!! note "Azoic 0.9.0 documentation"
 
-    This page describes Azoic 0.8.0. See the
+    This page describes Azoic 0.9.0. See the
     [changelog](https://github.com/ThomasBury/azoic/blob/main/CHANGELOG.md)
     for changes since 0.5.0.
 
@@ -532,8 +532,19 @@ their calibration frame explicitly and must supply a finite, non-negative 1D
 vector of aggregate claim amounts with one value per calibration row. Keep
 evaluation rows separate from that frame.
 
-A positive-objective GBM is not itself a multiplicative table. Distill a
-held-out GLM student explicitly:
+!!! danger "Application boundary"
+
+    Tariff application rejects unseen categorical levels and non-finite numeric
+    inputs. Do not silently map an unknown quote-time category into a factor.
+    Resolve the data contract or publish an explicitly approved mapping first.
+
+### Distill a GBM into a GLM tariff
+
+A positive-objective GBM is not itself a multiplicative table. Distillation
+fits a GLM student to the GBM's predictions so that the GBM can be expressed
+as a tariff. It is optional and is not a way to improve accuracy: the direct
+GLM already exports a tariff, and a student can fit held-out claims better or
+worse than the direct GLM. Distill a held-out GLM student explicitly:
 
 ```bash
 azoic export-tariff \
@@ -564,11 +575,14 @@ and a separate external multiplier based on each candidate's own training O/P,
 including the applied workbook. Calibration, Lorenz, and common training-bin age
 comparisons accompany deviance, D², Gini, O/P, and portfolio totals.
 
-!!! danger "Application boundary"
-
-    Tariff application rejects unseen categorical levels and non-finite numeric
-    inputs. Do not silently map an unknown quote-time category into a factor.
-    Resolve the data contract or publish an explicitly approved mapping first.
+Before using a distilled tariff, compare it with the direct GLM on the same
+held-out claims, as the tutorial does; fidelity cannot replace that
+comparison. The student approximates the teacher's predictions, so it can
+carry over the teacher's weaknesses, including attenuated effects, and its
+penalty is not chosen on claims. A single split is descriptive: with a few
+thousand held-out claims, D² differences of a few tenths of a point can be
+sampling noise. The direct GLM remains the default; review both tariffs'
+held-out results and factors before choosing the student.
 
 ### Choose base levels
 

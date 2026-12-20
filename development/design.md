@@ -255,6 +255,16 @@ are repository-root pytest nodes; run them with `uv run pytest NODE` after contr
   within 1e-10 % (a relative 1e-12, the agreement tolerance) is `unchanged`,
   so rounding in log-space scoring, such as a rebase's, never shows as a move.
   The review's changed-row counts still count any difference.
+- Distillation expresses a fitted GBM as a multiplicative tariff. It is
+  optional and is not an accuracy method; the direct GLM is the default route
+  to a tariff. `distill_gbm` fits the student, with the `RiskGLM` default
+  penalty, to the teacher's predictions on the fit frame; the CLI uses the
+  teacher's own training rows. It reports fidelity only, which is not claims
+  evidence. Documentation asks for a comparison with the direct GLM on
+  the same held-out claims before a distilled tariff is used. Claims anchoring
+  is gated as [M83](milestones/m82-distillation-role.md#m83-anchor-distillation-to-claims),
+  under [deprecation conditions](milestones/m82-distillation-role.md#deprecation-conditions)
+  recorded with M82.
 
 ## Documentation, tutorial and packaged skills
 
@@ -297,6 +307,10 @@ These are constraints, not scheduled milestones. Reconsider only with concrete n
 - Fused/group lasso: first test monotonic preprocessing and glum quadratic difference
   penalties on an unstable ordered factor. Residual modelling: require out-of-fold
   correction design and stable untouched-holdout improvement over direct GBM.
+- Distillation: claims anchoring (M83) needs a named team relying on a distilled
+  tariff. Mixing teacher predictions and claims in the target with automatically
+  chosen weights, factor extraction from SHAP values and interaction purification
+  stay out of Azoic.
 - Large-loss tails: claim-level severity plus a defined capping/censoring/excess-loading
   objective. ALE/SHAP/DALEX: optional only when PDP/ICE or native contributions do not suffice.
 - Transformation caching: require measured dominant repeated work and an identical

@@ -39,29 +39,29 @@ tariff export in one explicit workflow.
 
 ## Install
 
-Azoic 0.8.0 requires Python 3.12 or newer and pandas 3.0 or newer.
-The pinned commands below apply once 0.8.0 is on PyPI. Until then, use the
+Azoic 0.9.0 requires Python 3.12 or newer and pandas 3.0 or newer.
+The pinned commands below apply once 0.9.0 is on PyPI. Until then, use the
 [checkout setup](https://github.com/ThomasBury/azoic/blob/main/CONTRIBUTING.md#set-up-a-checkout)
 for this version.
 
 With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv add azoic==0.8.0
+uv add azoic==0.9.0
 uv run azoic --help
 ```
 
 With pip:
 
 ```bash
-python -m pip install azoic==0.8.0
+python -m pip install azoic==0.9.0
 azoic --help
 ```
 
 Azoic is pre-1.0: minor releases can include documented compatibility changes.
 Pin a version for production work and read the [changelog](https://github.com/ThomasBury/azoic/blob/main/CHANGELOG.md)
 before upgrading. Earlier releases remain installable, but this
-README and the documentation target 0.8.0.
+README and the documentation target 0.9.0.
 
 ## First model
 
@@ -102,9 +102,9 @@ export_tariff(glm, "tariff.xlsx", recalibrate=False)
 - **Reproducible runs.** `ExperimentConfig`, `run_experiment`, `save_run` and
   `load_run` keep data contracts, preprocessing, split membership, versions,
   and fitted candidates together.
-- **Tariff operations, not only fitting.** GBM-to-GLM distillation, structural
-  or recalibrated workbook export, controlled revisions, tariff review,
-  final-test evaluation, and versioned production bundles.
+- **Tariff operations, not only fitting.** Structural or recalibrated workbook
+  export, controlled revisions, tariff review, final-test evaluation, versioned
+  production bundles, and optional GBM-to-GLM distillation.
 - **Agent skills included.** The package ships modelling, diagnostics, and
   tariff skills for compatible agents; see the [agent skills guide](https://thomasbury.github.io/azoic/getting-started/agents/).
 

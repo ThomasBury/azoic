@@ -65,7 +65,9 @@ Workbook application rejects unseen categories and nonfinite numerics. Compare
 unrounded workbook rates with Python predictions on declared synthetic cases.
 
 A raw GBM cannot become a multiplicative workbook by export alone. Distillation
-is a separate requested fit of a GLM student on a teacher's predictions, using
-development training rows. Assess teacher fidelity separately from held-out claims
-performance, retain the student pipeline, and do not distill through saved-run
-export. Final evaluation and production delivery remain separate actions.
+is an optional, separately requested fit of a GLM student on a teacher's
+predictions, using development training rows; it is not an accuracy method.
+Assess teacher fidelity separately from held-out claims performance, report the
+student beside the direct GLM on the same held-out claims, retain the student
+pipeline, and do not distill through saved-run export. Final evaluation and
+production delivery remain separate actions.

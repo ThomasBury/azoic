@@ -248,7 +248,13 @@ def distill_gbm(
     X_fit: pd.DataFrame,
     X_validation: pd.DataFrame,
 ) -> RiskGLM | Pipeline:
-    """Fit an exportable log-link GLM to a fitted positive-objective GBM.
+    """Fit a log-link GLM student to a fitted positive-objective GBM.
+
+    Distillation is an optional way to express the teacher as a multiplicative
+    tariff; it is not an accuracy method. The metrics measure agreement with
+    the teacher, not with claims: compare the student with a direct GLM on the
+    same held-out claims before using it. Exporting the student requires
+    preprocessing that ``export_tariff`` supports.
 
     The student is a ``RiskGLM`` that inherits the teacher's objective as its
     family (tweedie, poisson, or gamma) and, for tweedie, the teacher's

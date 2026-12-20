@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - Choose the base level of each categorical feature on every export and
   revision path with `reference=`: `export_tariff_json`, `export_production`
@@ -13,6 +13,10 @@
   a categorical model input instead of ignoring it.
 - The production bundle's `specification.json` records each categorical
   term's typed `reference`.
+- Documentation presents GBM-to-GLM distillation as an optional way to express
+  a GBM as a multiplicative tariff, not as an accuracy method. The operations
+  guide asks for a comparison with the direct GLM on the same held-out claims
+  before a distilled tariff is used. Behaviour is unchanged.
 
 ## 0.8.0
 

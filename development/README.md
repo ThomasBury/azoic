@@ -35,10 +35,14 @@ results and the exact next action in the checkpoint, then stop.
   Requires M75. Merged in PR #39 and released in 0.8.0.
 - ☑ [M77 — Choose base levels on every export path](milestones/m74-premium-terms-and-tariff-versions.md#m77-choose-base-levels-on-every-export-path).
   Requires M75.
+- ☑ [M82 — Present distillation as an optional translation](milestones/m82-distillation-role.md#m82-present-distillation-as-an-optional-translation).
+  Requested by the maintainer on 2026-12-12 after the distillation study.
+  Documentation and design records only; behaviour is unchanged.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
-M74–M76. Tagging and publication still require explicit maintainer
-authorization.
+M74–M76. [PR #41](https://github.com/ThomasBury/azoic/pull/41) (M82)
+prepares 0.9.0, which adds M77 and M82; it is not tagged or published. Tagging and publication still require explicit
+maintainer authorization.
 
 **Gated work.** Do not start these milestones until their trigger is recorded
 here. Finishing an earlier milestone is never a trigger.
@@ -52,6 +56,10 @@ here. Finishing an earlier milestone is never a trigger.
   a receiving team's written specification; requires M79.
 - ⏸ [M81 — Separate eligibility and decline rules](milestones/m74-premium-terms-and-tariff-versions.md#m81-separate-eligibility-and-decline-rules):
   the M71 eligibility condition; requires M76.
+- ⏸ [M83 — Anchor distillation to claims](milestones/m82-distillation-role.md#m83-anchor-distillation-to-claims):
+  a named pricing team states in writing that it uses, or will use, a
+  distilled tariff for a production or filed tariff, and supplies a real
+  portfolio on which the M83 feasibility check passes.
 
 [P3](milestones/azoic-080-review-remediation.md#p3-collect-the-pricing-and-handoff-evidence)
 covers the actuarial study, practitioner observations, and receiving-engine pilot.
@@ -120,6 +128,8 @@ requires M70.
 | M47/M48 actuarial review | Run the [portfolio sensitivity study](milestones/tariff-acceptance.md#m47m48-portfolio-sensitivity) and record the actuary's decision and unresolved cost assumptions. |
 | External engine/deployment | Recruit the pilot reviewers and secure staging access. Run the [pilot](milestones/tariff-acceptance.md#receiving-engine-pilot) with the verified typed export after M70. After M71, include the [tariff plan adoption test](milestones/m71-tariff-plan.md#adoption-evidence-pending-people-required). Deployment and rollback are downstream responsibilities. |
 | Installed distribution and real-data tutorial | Fresh 0.8.0 wheel and sdist installs passed the distribution smokes, and the wheel passed the starter. Quarto rendered the scoring chapter with cached freMTPL2 data. A full book render of 0.8.0 remains pending. |
+| Keep or deprecate distillation | When P3 closes, or when M83 reports its real-portfolio comparison, apply the [M82 deprecation conditions](milestones/m82-distillation-role.md#deprecation-conditions) and record the decision here. |
+| Export wording from the M82 review | Two older documentation issues, not yet scheduled: the operations guide and chapter 4 say a structural export uses the training frame, which `export_tariff` reads only when recalibrating; the application-boundary warning does not separate unknown model-input levels from raw values that a declared workbook mapping routes. Fix both in one documentation change that renders chapter 4. |
 
 Conditional features in [design](design.md#deferred-and-demand-gated-work) are
 outside the audit remediation milestones.
@@ -226,7 +236,229 @@ measurement definitions, historical tables and limitations. Those measurements d
 not cover tuning/FSM, large reviews, production-bundle performance, high cardinality,
 missing-heavy portfolios or Windows performance. No runtime, memory or readiness promise follows.
 
-## Latest checkpoint — M77 base levels on every export path — 2026-12-10
+## Latest checkpoint — M82 distillation role — 2026-12-12
+
+Branch `docs/m82-distillation-role` from `main` at `de3ba38`, the merge of
+PR #40 (M77).
+
+The maintainer asked whether Azoic should give up distillation. On the
+tutorial's cached freMTPL2 data, distilled students beat the direct GLM by
+0.10–0.40 points of test D², never by twice the paired standard error, and
+fidelity did not identify the weaker student. On four seeded synthetic
+portfolios with known rates, students of a weak teacher had 29–33% more excess
+deviance against the true rates than the direct GLM, and students of a tuned
+teacher, or with a claims refit of their curves and region levels, 5–11%
+less. The maintainer accepted the recommendation (keep it, present it as
+optional, gate claims anchoring, record deprecation conditions) and asked for
+it on a new branch with a Codex review (`gpt-6.2-sol`, high effort). The
+[M82–M83 page](milestones/m82-distillation-role.md) holds the evidence and
+decisions. The study scripts and outputs are under the ignored
+`evidence/m82-distillation/`.
+
+Changes in `7766f65`, documentation and design only:
+
+- The M82–M83 page; the M82 and M83 entries above and a row in the
+  unfinished-evidence table.
+- Design: a tariff contract on distillation's role, and a deferred-work entry
+  for M83 and the extensions Azoic will not build.
+- README: distillation moves to the end of the feature list, marked optional.
+- Model-choice guide: the GBM row no longer says that export requires
+  distillation; it links to the new operations section.
+- Operations guide: a "Distill a GBM into a GLM tariff" section. The
+  application-boundary warning stays with GLM export. A closing paragraph asks
+  for the comparison with the direct GLM and states the student's limits
+  (revised after the review).
+- The `distill_gbm` docstring, the tariff skill's export reference and an
+  "Unreleased" changelog entry.
+
+Checks on `7766f65`:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (537 seconds).
+- `just docs-build` found no issues. The built operations page has the
+  `distill-a-gbm-into-a-glm-tariff` anchor, and the model-choice link
+  targets it. `git diff --check` passed.
+- Not run: the tutorial book (no chapter changed) and the wheel and sdist
+  smokes (the package changes only a docstring and a skill reference).
+
+Review: `codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -s
+read-only --disable memories` reviewed `de3ba38..40e1fda` from a brief that
+listed the accepted decisions and the evidence directory. Its log shows it read
+the diff, the changed files, chapters 4, 5 and 10, the study scripts and
+outputs, the P3 protocol and the tariff and workflow source, and ran only
+read-only Git and shell commands and JSON arithmetic. It consulted no memory
+notes. It reported four major and seven minor findings.
+
+Fixed:
+
+- Finding 1 (major), study nesting: the page says the structured teacher's
+  50-tree search used bins and groups fitted on all training rows, so it is
+  not fully nested.
+- Finding 2 (major), M83's power gate: before the outer test is scored, M83
+  records the comparison, the smallest gain agreed with the team's pricing
+  actuary and a power calculation from an inner split. The trigger requires a
+  written statement of reliance; deprecation condition 1 requires P3's three
+  closing criteria.
+- Finding 3 (major), leakage in M83's penalty choice: the fits that rank
+  penalties use inner-training rows only; the chosen procedure is refitted on
+  all training rows and the outer test is scored once. The done-when tests
+  this.
+- Finding 4 (major), superiority as a condition of use: the guide keeps the
+  direct GLM as the default and asks for a review of both tariffs' held-out
+  results and factors. Chapter 10's introduction links to chapter 4's
+  comparison, which includes the direct GLM and the distilled workbook.
+- Finding 5 (minor), M83's metrics: sklearn's exposure-weighted Tweedie
+  deviance at power 1.5 (rule 5), a calibration table and O/P (rule 6), and a
+  paired standard error from the same function.
+- Finding 6 (minor), retained gains: 55% and 22% for the plain students, 55%
+  and 59% after the refit.
+- Finding 7 (minor), overstated inheritance: the guide, the page and M82's
+  done-when say the student can carry over the teacher's weaknesses instead
+  of copying its effect sizes, and the attenuation reading is qualified. The
+  docstring's summary no longer promises an exportable GLM; its body says
+  export needs preprocessing that `export_tariff` supports. The glossary entry
+  drops the same promise and links to the operations section.
+- Finding 10 (minor), synthetic and checkpoint wording: synthetic results are
+  means over seeds of per-seed indexes, leaving out penalties chosen with the
+  true rates (weak-teacher students 129–133, previously 128–133). Smoothing's
+  edge for the tuned teacher, mostly from one seed, and its loss for the weak
+  teacher are stated. This checkpoint attributes each result to its study.
+
+Recorded, not changed, and listed in the unfinished-work table above. Both
+texts predate this branch and concern GLM export, not distillation's role:
+
+- Finding 8 (minor): the operations guide (twice) and chapter 4 say a
+  structural export uses the training frame for feature metadata, but
+  `export_tariff` reads `X` only when recalibrating. Fixing chapter 4 changes
+  its code and needs a render.
+- Finding 9 (minor): the application-boundary warning does not separate
+  unknown model-input levels from raw values that a declared workbook mapping
+  routes to a known level. This branch only moved the warning, which already
+  allows an explicitly approved mapping.
+
+Declined, finding 11 (minor): the review read the accepted exclusion as all
+mixing of teacher predictions and claims. The maintainer accepted excluding
+mixing "with automatic weights"; the brief's "target mixing" was the author's
+shorthand, so the design keeps the qualifier.
+
+Checks on the fixes in `b144854`:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (369 seconds). The run started after
+  the docstring change; later edits touched only the glossary and these
+  pages, which no test reads.
+- `just docs-build` found no issues after the last documentation edit, and
+  the glossary link resolves to the operations section. `git diff --check`
+  passed.
+- Not run: the tutorial book. Chapter 10 changes only prose; its new link
+  follows the chapters' cross-chapter style, and the heading's generated id
+  appears in the previously rendered chapter 4.
+
+Second review: the same command, from a brief that listed the first
+findings and their dispositions, reviewed `40e1fda..b144854` in 164 seconds.
+It recomputed the study's figures from the saved outputs and found that they
+match, verified both new links, and accepted the handling of findings 8, 9
+and 11. It consulted no memory notes and reported one major and three minor
+findings, all fixed:
+
+- Major, M83's power gate: M83 now starts with a feasibility check before
+  any implementation. It fixes the sampling unit (the policy, or the
+  policyholder when one holds several policies), computes today's student's
+  paired standard error on an inner split, scales it by the square root of
+  the ratio of units and requires the agreed gain to reach 2.802 projected
+  standard errors. Otherwise M83 stays gated. The M83 trigger above names
+  the check.
+- Minor, outer test: the page no longer says the outer test stayed
+  untouched, since stage 2 scored other models on it before the structured
+  search; the search did not use outer-test outcomes.
+- Minor, synthetic refit: the page and this checkpoint name it: one slope
+  for each of the student's age, power and density curves, with region
+  re-estimated as a categorical factor.
+- Minor, inheritance: the guide, M82's done-when and finding 7 above say
+  the student can carry over the teacher's weaknesses, including attenuated
+  effects.
+
+Third review: the same command reviewed `b144854..425edd3` in 119 seconds.
+It confirmed the second round's study, synthetic-refit and inheritance
+fixes, consulted no memory notes, and reported two major findings, two
+minor findings and a nit, all fixed:
+
+- Major, the paired standard error: item 4 now specifies the study's
+  linearized ratio estimator over sampling units, with each unit's deviance
+  from sklearn, so units are weighted by exposure rather than equally. The
+  feasibility check splits by unit, fits its models with any learned
+  preprocessing on inner-training rows only, and states the projection's
+  assumption.
+- Major, deprecation with an underpowered portfolio: a written statement of
+  use prevents deprecation under condition 1 even if M83 stays gated;
+  condition 2 applies only after a feasibility check that projected at
+  least 80% power.
+- Minor, sample sizes: at freMTPL2's outer-test standard errors, a
+  0.3-point gain needs about 25,000–41,000 test claims for today's students
+  and 13,000–23,000 for the claims-refit students, so the check may be
+  stricter than needed. The unsupported claim that it is conservative is
+  gone.
+- Minor, stale next action: replaced by the status below.
+- Nit: the cutoff is 2.802 standard errors (1.960 + 0.842); 2.8 gives
+  79.96% power.
+
+Checks on the later rounds:
+
+- `just check` on `425edd3`: Ruff, Ty and 1,796 tests passed, with four
+  skips, two expected failures and 1,116 warnings (321 seconds). The third
+  round changed only this page and the M82–M83 page.
+- `just docs-build` found no issues and `git diff --check` passed after
+  each round.
+
+Fourth review: the same command verified `425edd3..8d31737` in 69 seconds
+and reported no findings. It compared item 4's estimator with `stage3.py`,
+recomputed the cutoff and sample sizes from the saved outputs, and consulted
+no memory notes. Four rounds raised 20 findings: 17 fixed, two recorded as
+follow-ups and one declined.
+
+Status: ☑ complete. Behaviour is unchanged, and M83 stays gated.
+
+Delivery: on 2026-12-13 the maintainer ran `/oss-pr`, which authorizes
+pushing this branch and opening its pull request with the next version
+prepared. [PR #41](https://github.com/ThomasBury/azoic/pull/41) opened on
+2026-12-20 with the `documentation` and `release` labels.
+0.9.0 is a minor release because M77 adds public API (`reference=` on every
+export path and `most_exposed_levels`). The version moves in
+`pyproject.toml`, `azoic.__version__`, the project's line in `uv.lock`
+(`uv lock --check` passes), the three skills' `azoic-version`, the
+changelog heading, the README, the installation, agent and starter pages,
+and the documentation-version notes. The note on revisions saved by 0.8.0
+stays. A full `uv lock` would also drop five Zensical wheel entries (32-bit
+and ARM builds); that unrelated change is left out.
+
+Checks on the bump:
+
+- `just check`: Ruff, Ty and 1,796 tests passed, with four skips, two
+  expected failures and 1,116 warnings (43 minutes, slowed by the smoke run
+  below).
+- `just docs-build` found no issues, and the site shows 0.9.0.
+- The wheel and sdist from `uv build` passed `tests/smoke_distribution.py`
+  and `azoic --help` in fresh Python 3.12 environments outside the
+  checkout, with Node 26.9 on `PATH`.
+
+Review of `1b76fca`, where all nine CI jobs passed:
+
+- Codex found no major issues.
+- CodeRabbit, minor: the D² standard error held the null deviance fixed,
+  although it comes from the same claims. Fixed: item 4 of M83 now
+  linearizes the whole ratio, and a rerun of the freMTPL2 study with it
+  reproduced every other figure. The students' standard errors change by
+  less than 0.2% and the others' by less than 0.7%; the largest z is 1.80,
+  and the claims projections stand.
+- CodeRabbit, low value: mark M82 complete on its own page. Declined: this
+  page is the sole status authority, and milestone pages keep their
+  planning class (M74's page still calls M74–M77 scheduled).
+
+Next: Codex and CodeRabbit reviews and CI on the fix, then the
+maintainer's merge. Tagging and publishing 0.9.0 after the merge need
+explicit authorization. No merge, tag or publication is authorized.
+
+## Previous checkpoint — M77 base levels on every export path — 2026-12-10
 
 Branch `feat/m77-base-levels` from `e867cb5`, the merge of PR #39, which is
 tagged `v0.8.0` and released. `f238c2f` records M76 as released in 0.8.0:
