@@ -40,8 +40,8 @@ results and the exact next action in the checkpoint, then stop.
   Documentation and design records only; behaviour is unchanged.
 
 0.8.0 is tagged and released at `e867cb5` (the merge of PR #39), so it includes
-M74–M76. The M82 pull request prepares 0.9.0, which adds M77 and M82; it is
-not tagged or published. Tagging and publication still require explicit
+M74–M76. [PR #41](https://github.com/ThomasBury/azoic/pull/41) (M82)
+prepares 0.9.0, which adds M77 and M82; it is not tagged or published. Tagging and publication still require explicit
 maintainer authorization.
 
 **Gated work.** Do not start these milestones until their trigger is recorded
@@ -418,8 +418,10 @@ follow-ups and one declined.
 
 Status: ☑ complete. Behaviour is unchanged, and M83 stays gated.
 
-Delivery, 2026-12-13: the maintainer ran `/oss-pr`, which authorizes pushing
-this branch and opening its pull request with the next version prepared.
+Delivery: on 2026-12-13 the maintainer ran `/oss-pr`, which authorizes
+pushing this branch and opening its pull request with the next version
+prepared. [PR #41](https://github.com/ThomasBury/azoic/pull/41) opened on
+2026-12-20 with the `documentation` and `release` labels.
 0.9.0 is a minor release because M77 adds public API (`reference=` on every
 export path and `most_exposed_levels`). The version moves in
 `pyproject.toml`, `azoic.__version__`, the project's line in `uv.lock`
