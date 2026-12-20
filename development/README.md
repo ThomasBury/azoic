@@ -441,7 +441,20 @@ Checks on the bump:
   and `azoic --help` in fresh Python 3.12 environments outside the
   checkout, with Node 26.9 on `PATH`.
 
-Next: Codex and CodeRabbit reviews and CI on the pull request, then the
+Review of `1b76fca`, where all nine CI jobs passed:
+
+- Codex found no major issues.
+- CodeRabbit, minor: the D² standard error held the null deviance fixed,
+  although it comes from the same claims. Fixed: item 4 of M83 now
+  linearizes the whole ratio, and a rerun of the freMTPL2 study with it
+  reproduced every other figure. The students' standard errors change by
+  less than 0.2% and the others' by less than 0.7%; the largest z is 1.80,
+  and the claims projections stand.
+- CodeRabbit, low value: mark M82 complete on its own page. Declined: this
+  page is the sole status authority, and milestone pages keep their
+  planning class (M74's page still calls M74–M77 scheduled).
+
+Next: Codex and CodeRabbit reviews and CI on the fix, then the
 maintainer's merge. Tagging and publishing 0.9.0 after the merge need
 explicit authorization. No merge, tag or publication is authorized.
 

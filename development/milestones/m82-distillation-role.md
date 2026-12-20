@@ -45,9 +45,13 @@ Run on 2026-12-12 outside the test suite, from the tutorial's cached data and
 configuration: 534,138 training and 133,535 test policies from its random 20%
 split, with 5,237 test claims. Each model is multiplied by its own training
 O/P before evaluation. D² uses exposure-weighted Tweedie deviance at power 1.5
-against the constant test mean. The standard error of each model's deviance
-difference from the direct GLM is computed per policy on the same test rows
-(a linearized ratio estimator), so it is paired.
+against the constant test mean. The standard error of each model's D²
+difference from the direct GLM is computed per policy on the same test rows,
+so it is paired. It linearizes the whole ratio, null deviance included,
+because the null comes from the same claims; a rerun on 2026-12-20 added
+this and reproduced every other figure. Holding the null fixed changes the
+students' standard errors by less than 0.2% and the others' by less than
+0.7%.
 
 Tuned GBMs chose their tree count on an inner 80/20 split of the training rows.
 Structured teachers learn on the GLM's bins and groups. Those supervised
@@ -61,19 +65,19 @@ fitted on training claims with the student's family.
 | Model | Test D² | Gain vs direct GLM (points) | Paired SE | z | Gini |
 |---|---|---|---|---|---|
 | Direct Tweedie GLM (tutorial) | 5.279% | — | — | — | 0.320 |
-| Frequency–severity GLM, same bins | 5.375% | +0.095 | 0.108 | 0.88 | 0.321 |
-| Raw GBM, 100 trees (tutorial) | 6.073% | +0.794 | 0.507 | 1.57 | 0.342 |
-| Raw GBM, 250 trees (tuned) | 5.765% | +0.485 | 0.630 | 0.77 | 0.339 |
-| Structured teacher, 100 trees (tutorial) | 5.674% | +0.394 | 0.340 | 1.16 | 0.331 |
-| Structured teacher, 50 trees (tuned) | 5.716% | +0.437 | 0.352 | 1.24 | 0.335 |
-| `distill_gbm` student of the 100-tree structured teacher | 5.495% | +0.216 | 0.233 | 0.92 | 0.329 |
+| Frequency–severity GLM, same bins | 5.375% | +0.095 | 0.107 | 0.89 | 0.321 |
+| Raw GBM, 100 trees (tutorial) | 6.073% | +0.794 | 0.509 | 1.56 | 0.342 |
+| Raw GBM, 250 trees (tuned) | 5.765% | +0.485 | 0.632 | 0.77 | 0.339 |
+| Structured teacher, 100 trees (tutorial) | 5.674% | +0.394 | 0.339 | 1.16 | 0.331 |
+| Structured teacher, 50 trees (tuned) | 5.716% | +0.437 | 0.350 | 1.25 | 0.335 |
+| `distill_gbm` student of the 100-tree structured teacher | 5.495% | +0.216 | 0.233 | 0.93 | 0.329 |
 | … with the claims refit | 5.497% | +0.217 | 0.170 | 1.28 | 0.330 |
 | `distill_gbm` student of the 50-tree structured teacher | 5.377% | +0.097 | 0.300 | 0.32 | 0.331 |
 | … with the claims refit | 5.538% | +0.258 | 0.215 | 1.20 | 0.333 |
 | Student of the 100-tree raw GBM, GLM bins | 5.593% | +0.313 | 0.261 | 1.20 | 0.333 |
 | … with the claims refit | 5.601% | +0.321 | 0.223 | 1.44 | 0.332 |
 | Student of the 250-tree raw GBM, GLM bins | 5.675% | +0.395 | 0.253 | 1.56 | 0.333 |
-| … with the claims refit | 5.663% | +0.384 | 0.214 | 1.79 | 0.334 |
+| … with the claims refit | 5.663% | +0.384 | 0.214 | 1.80 | 0.334 |
 
 A raw GBM with 1,000 trees overfit (−2.10 points). The direct GLM's penalty
 barely mattered: `alpha` of 0.01 and 0.0001 moved D² by +0.03 and −0.003 points.
@@ -210,14 +214,17 @@ stays gated; record the result in the current-work checkpoint.
 4. Beside fidelity, report for the student and the direct GLM on the same
    held-out claims: the deviance above from `sklearn.metrics` (rule 5), D²,
    Gini, a calibration table and O/P (rule 6). Add the paired standard error
-   of the D² difference with the study's linearized ratio estimator over the
-   agreed sampling units. For unit `c` with exposure `W_c`, take
-   `D_c = W_c * (d_glm(c) - d_student(c))`, where each `d` is the unit's mean
-   deviance from the same sklearn function with its rows' exposures as
-   weights; the study's own deviance formula is not reused. With
-   `delta = sum(D_c) / sum(W_c)`, the standard error is
-   `sqrt(sum((D_c - W_c * delta) ** 2)) / sum(W_c)`; divide it by the null
-   deviance and multiply by 100 to express it in D² points. Report them in
+   of the D² difference over the agreed sampling units, linearizing the whole
+   ratio as the study does. For unit `c` with exposure `W_c`, take
+   `D_c = W_c * (d_glm(c) - d_student(c))` and `N_c = W_c * d_null(c)`, where
+   each `d` is the unit's mean deviance from the same sklearn function with
+   its rows' exposures as weights, and `d_null` predicts the test's constant
+   mean; the study's own deviance formula is not reused. The D² difference is
+   `R = sum(D_c) / sum(N_c)`, and its standard error is
+   `sqrt(sum((D_c - R * N_c) ** 2)) / sum(N_c)`; multiply both by 100 to
+   express them in D² points. The null deviance comes from the same claims,
+   so it is not held fixed; the constant mean needs no term of its own,
+   because it minimizes the null deviance. Report them in
    `distillation_metrics_`, the workbook metadata and the CLI output.
 
 Fix the interface on this page before work starts, including whether existing
